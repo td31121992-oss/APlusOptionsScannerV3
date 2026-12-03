@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 
-MAIN_LINKS = [("Live Trading", "/"), ("Smart Flow", "/smart-flow"), ("Control Room", "/control-room"), ("Decision Desk", "/decision-desk"), ("Live Scanner", "/live-scanner"), ("Journal", "/journal"),
+MAIN_LINKS = [("Live Trading", "/"), ("F&amp;O Market Watch", "/fno-market-watch"), ("Positions", "/positions"), ("Smart Flow", "/smart-flow"), ("Live Scanner", "/live-scanner"), ("Journal", "/journal"),
               ("Money Flow", "/money-flow"), ("Chart Lab", "/chart-lab"), ("Contract Lab", "/contract-lab"), ("Greeks Lab", "/greeks-lab"), ("Strategy Builder", "/strategy-builder"), ("Manual Paper", "/manual-paper")]
-MORE_LINKS = [("Candle Story", "/candle-story"), ("Profit in Rupees", "/rupees"), ("Stock Study", "/stock-study"), ("Breakouts &amp; Breakdowns", "/breakouts"), ("Market Leaders", "/rs-leaders"), ("Chart Opportunities", "/chart-opportunities"), ("Big Players", "/big-players"), ("Sectors", "/sector-analysis"), ("Positions", "/positions"), ("F&amp;O Market Watch", "/fno-market-watch"), ("3D View", "/view3d"), ("Stock Analysis", "/stock-analysis"), ("Alerts", "/alerts"),
+MORE_LINKS = [("Decision Desk", "/decision-desk"), ("Control Room", "/control-room"), ("Candle Story", "/candle-story"), ("Profit in Rupees", "/rupees"), ("Stock Study", "/stock-study"), ("Breakouts &amp; Breakdowns", "/breakouts"), ("Market Leaders", "/rs-leaders"), ("Chart Opportunities", "/chart-opportunities"), ("Big Players", "/big-players"), ("Sectors", "/sector-analysis"), ("3D View", "/view3d"), ("Stock Analysis", "/stock-analysis"), ("Alerts", "/alerts"),
               ("Sector Performance", "/sector-performance"), ("Opening Structure", "/opening-structure"), ("Technical Alerts", "http://127.0.0.1:8766"), ("Stock Charts", "/stock-charts")]
 
 HEAD = """<style id="aplus-skin-css">
