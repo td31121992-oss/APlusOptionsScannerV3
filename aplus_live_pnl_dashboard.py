@@ -1242,10 +1242,12 @@ class Handler(BaseHTTPRequestHandler):
 
             self.wfile.write(body); return
 
-        if path in ("/smart-flow", "/api/smart-flow"):
-            import smart_flow, smart_flow_page
+        if path in ("/smart-flow", "/smart-flow-2d", "/api/smart-flow"):
+            import smart_flow, smart_flow_page, smart_flow_3d
             if path == "/smart-flow":
-                body = smart_flow_page.HTML.encode("utf-8"); ctype = "text/html; charset=utf-8"
+                body = smart_flow_3d.HTML.encode("utf-8"); ctype = "text/html; charset=utf-8"   # the 3D models; the classic 2D page stays at /smart-flow-2d
+            elif path == "/smart-flow-2d":
+                body = smart_flow_page.HTML.replace("<body>", '<body><div style="position:fixed;right:12px;top:52px;z-index:50"><a href="/smart-flow" style="padding:6px 12px;border:1px solid #1f2b45;border-radius:8px;background:#0e1527;color:#e6edf9;font:600 12.5px Segoe UI,Arial;text-decoration:none">3D view</a></div>', 1).encode("utf-8"); ctype = "text/html; charset=utf-8"
             else:
                 try:
                     try:

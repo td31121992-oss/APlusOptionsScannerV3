@@ -26,6 +26,15 @@ class T(unittest.TestCase):
     def test_gamma_peaks_at_the_money(self):
         self.assertGreater(g.gamma(100, 100, 0.3, 0.05), g.gamma(100, 130, 0.3, 0.05))
 
+    def test_strike_table_totals(self):
+        lv = g.stock_levels(date(2026, 12, 3), chain())
+        t = g.strike_table(lv)
+        self.assertEqual(len(t["rows"]), 5)
+        self.assertAlmostEqual(t["net_gex"], t["call_gex"] + t["put_gex"], places=2)
+        self.assertGreater(t["call_gex"], 0)
+        self.assertLess(t["put_gex"], 0)
+        self.assertGreater(t["total_gex"], abs(t["net_gex"]) - 1e-9)
+
     def test_into_wall(self):
         g._CACHE[("x", "2026-12-03")] = {"AAA": {"spot": 100.0, "call_wall": 100.3, "put_wall": 90.0}}
         from pathlib import Path

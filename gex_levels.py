@@ -92,6 +92,19 @@ def stock_levels(day: date, rows: list[dict[str, Any]]) -> dict[str, Any] | None
             "net_gex": g0, "flip": flip, "atm_iv": sigma, "t_years": t, "strikes": strikes, "ce_oi": ce, "pe_oi": pe, "n_strikes": len(strikes)}
 
 
+def strike_table(lv: dict[str, Any]) -> dict[str, Any]:
+    """Per strike: call GEX, put GEX (negative), net, open interest, distance from the spot - in Rs crore per 1% move of the stock - and the totals. Information only."""
+    spot, sigma, t = lv["spot"], lv["atm_iv"], lv["t_years"]
+    rows = []
+    for k in lv["strikes"]:
+        g = gamma(spot, k, sigma, t) * spot * spot * 0.01 / 1e7
+        c, p = g * lv["ce_oi"].get(k, 0.0), -g * lv["pe_oi"].get(k, 0.0)
+        rows.append({"strike": k, "call_gex": round(c, 4), "put_gex": round(p, 4), "net_gex": round(c + p, 4), "ce_oi": lv["ce_oi"].get(k, 0.0), "pe_oi": lv["pe_oi"].get(k, 0.0), "dist_pct": round((k / spot - 1) * 100, 2)})
+    cg, pg = sum(r["call_gex"] for r in rows), sum(r["put_gex"] for r in rows)
+    return {"rows": rows, "call_gex": round(cg, 3), "put_gex": round(pg, 3), "net_gex": round(cg + pg, 3), "total_gex": round(cg - pg, 3), "ratio": round(cg / -pg, 2) if pg < 0 else None,
+            "call_wall_dist": round((lv["call_wall"] / spot - 1) * 100, 2), "put_wall_dist": round((lv["put_wall"] / spot - 1) * 100, 2), "spot": spot}
+
+
 def first_capture(day: str, root: Path = ROOT) -> dict[str, list[dict[str, Any]]]:
     path = root / "data" / "options_intelligence_upstox" / day / "option_chain_rows.csv.gz"
     out: dict[str, list[dict[str, Any]]] = {}
