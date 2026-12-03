@@ -223,7 +223,10 @@ SHADOW_EXIT_VARIANTS: dict[str, tuple[str, str]] = {          # name -> (live sh
     "dx_x_lt40": ("lt40", "2026-11-20"),
     "dx_x_cash40": ("cash40", "2026-11-20"),
 }
-FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS)
+QUALITY_EXIT_VARIANTS: dict[str, tuple[str, str, float]] = {      # name -> (shadow exit rule, first day counted, minimum q_score): the same exit, only on entries scored well (G32 / V12, registered 3 Dec 2026)
+    "dx_x_secfade_q4": ("secfade", "2026-12-04", 4.0),
+}
+FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS) + tuple(QUALITY_EXIT_VARIANTS)
 WAIT2_PUT_SINCE = "2026-11-20"                       # first full session in which the journal records opt2 (V10)
 
 
@@ -237,6 +240,13 @@ def shadow_exit_variants(trade: Mapping[str, Any]) -> dict[str, float | None]:
     out: dict[str, float | None] = {}
     for name, (rule, since) in SHADOW_EXIT_VARIANTS.items():
         if net is None or not entry or not qty or day < since:
+            out[name] = None
+            continue
+        px = _f(trade.get(f"shadow_{rule}_exit_price"))
+        out[name] = round((px - entry) * qty - cost, 2) if px and px > 0 else round(net, 2)
+    q = _f(trade.get("q_score"))
+    for name, (rule, since, min_q) in QUALITY_EXIT_VARIANTS.items():
+        if net is None or not entry or not qty or day < since or q is None or q < min_q:
             out[name] = None
             continue
         px = _f(trade.get(f"shadow_{rule}_exit_price"))

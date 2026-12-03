@@ -89,6 +89,7 @@ def add_canary(trades: list[dict[str, Any]]) -> None:
 # --- the rules: each returns True (would block), False (would allow) or None (no data on this trade) -------------------------------------------------------------------------------
 GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Canary (no pile-on onto a side that is not working)": ("APLUS_CANARY_MODE", lambda t: None if t.get("_cn_ok") is None else not t["_cn_ok"]),
+    "Quality score 4 or more of 7 (no cap on the number a day)": ("-", lambda t: None if _f(t.get("q_score")) is None else _f(t.get("q_score")) < 4),
     "Quality gate (score >= 6 of 7, max 6 a day)": ("APLUS_QUALITY_GATE_MODE", lambda t: None if _truthy(t.get("q_pass")) is None else not _truthy(t.get("q_pass"))),
     "Weak-market call gate (no CE into a weak market unless news / big buying)": ("APLUS_WEAKMKT_CE_MODE", lambda t: None if _truthy(t.get("wk_ok")) is None else not _truthy(t.get("wk_ok"))),
     "Do-not-chase check (stock already ran our way / extended market)": ("APLUS_CHASE_GATE_MODE", lambda t: None if _truthy(t.get("cg_ok")) is None else not _truthy(t.get("cg_ok"))),

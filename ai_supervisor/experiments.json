@@ -276,6 +276,22 @@
    "key": "Spread gate (option bid-ask spread over 1% at entry)",
    "registered": "2026-11-23",
    "note": "Forward watch on sessions after 23 Nov only. Evidence at registration (4-23 Nov, 13 days): kept 107 trades +Rs 24,461 (9 of 13 days positive), blocked 240 trades -Rs 115,344. Random blocking (20,000 draws): same count per day p=0.029, same total count p=0.053. Fragile: without the 3 biggest kept winners the kept set is -Rs 17,223. Not enforced; a READY pass means re-run the random-blocking test on the new days before proposing it."
+  },
+{
+      "id": "G32",
+      "kind": "gate",
+      "name": "Entry quality score 4 or more of 7 (forward watch; q_score is recorded on every trade, no cap on the number a day)",
+      "key": "Quality score 4 or more of 7 (no cap on the number a day)",
+      "registered": "2026-12-03",
+      "note": "Forward watch on sessions after 3 Dec only. Evidence at registration (23 Oct-3 Dec, 27 days, 746 trades with q_score): score 4+ kept 402 trades +Rs 57,506 (13 of 27 days positive), blocked 344 trades -Rs 197,948; 5+ kept 252 trades +Rs 42,418; the live rule (6+ with RRG aligned) kept 110 trades +Rs 6,011. Random same-size subsets: 4+ p=0.011, 5+ p=0.056. Fragile: without the 5 best kept trades 4+ is -Rs 52,465; first half of the days 4+ -Rs 10,494, second half +Rs 68,001 (includes 3 Dec Fortis +Rs 25k); a score of 7 lost (-Rs 16,343, 20 trades); per-day caps of 5/8/10 did not help consistently. Pass mark fixed now: at least 10 forward sessions and 100 blocked trades, kept set net positive, change if enforced positive, helped on 60% or more of days, and the random-blocking test re-run on the forward days p under 0.05. A pass means 'propose it' (still paper), not 'enforce'. It would still leave about 15 trades a day on average, more than can be taken by hand."
+  },
+{
+     "id": "V12",
+     "kind": "variant",
+     "name": "Sector-fade exit on entry quality score 4 or more of 7 (shadow exit, same trades as G32)",
+     "key": "dx_x_secfade_q4",
+     "registered": "2026-12-03",
+     "note": "Forward watch on sessions after 3 Dec only (variant counted from 4 Dec), the same sector-fade shadow exit as V05 but only on entries with q_score 4 or more (the G32 set). Evidence at registration (23 Oct-3 Dec): on q_score 4+ trades (402) the sector-fade exit made +Rs 73,000 against +Rs 57,506 actual (+Rs 15,494); on q_score 5+ (252) +Rs 60,460 against +Rs 42,418 (+Rs 18,041). Other shadow exits on that set were within about +-4k of actual, the tight ladders lost Rs 50k-180k in the tick replay, and the live rules (old_rules) beat every ladder. Fragile: without the 5 best trades the sector-fade total is still -Rs 36,971. V05 already tests the same exit on all trades (since 12 Nov: 14 sessions, +Rs 32,158, better on 10 of 14 days). Pass mark as for all variants: at least 10 forward sessions and 100 trades, total change above 0 and better than live on 60% or more of days. Needs about 15 trades a day to reach 100 trades in 10 sessions. A pass means 'propose it', never automatic."
   }
  ]
 }
