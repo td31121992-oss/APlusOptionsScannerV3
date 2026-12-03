@@ -1216,6 +1216,32 @@ class Handler(BaseHTTPRequestHandler):
                     out = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
                 body = json.dumps(out).encode("utf-8"); ctype = "application/json"
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path in ("/option-flow", "/api/option-flow"):
+
+            import option_flow
+
+            if path == "/option-flow":
+
+                body = option_flow.HTML.encode("utf-8"); ctype = "text/html; charset=utf-8"
+
+            else:
+
+                q = parse_query(self.path)
+
+                try:
+
+                    out = option_flow.payload(q.get("day") or None, q.get("symbol") or None)
+
+                except Exception as exc:  # noqa: BLE001 - the page shows the message
+
+                    out = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}", "stocks": [], "days": [], "n": 0, "day": ""}
+
+                body = json.dumps(out, default=str).encode("utf-8"); ctype = "application/json"
+
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers()
+
+            self.wfile.write(body); return
+
         if path in ("/smart-flow", "/api/smart-flow"):
             import smart_flow, smart_flow_page
             if path == "/smart-flow":
