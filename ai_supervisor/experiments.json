@@ -292,6 +292,14 @@
      "key": "dx_x_secfade_q4",
      "registered": "2026-12-03",
      "note": "Forward watch on sessions after 3 Dec only (variant counted from 4 Dec), the same sector-fade shadow exit as V05 but only on entries with q_score 4 or more (the G32 set). Evidence at registration (23 Oct-3 Dec): on q_score 4+ trades (402) the sector-fade exit made +Rs 73,000 against +Rs 57,506 actual (+Rs 15,494); on q_score 5+ (252) +Rs 60,460 against +Rs 42,418 (+Rs 18,041). Other shadow exits on that set were within about +-4k of actual, the tight ladders lost Rs 50k-180k in the tick replay, and the live rules (old_rules) beat every ladder. Fragile: without the 5 best trades the sector-fade total is still -Rs 36,971. V05 already tests the same exit on all trades (since 12 Nov: 14 sessions, +Rs 32,158, better on 10 of 14 days). Pass mark as for all variants: at least 10 forward sessions and 100 trades, total change above 0 and better than live on 60% or more of days. Needs about 15 trades a day to reach 100 trades in 10 sessions. A pass means 'propose it', never automatic."
+  },
+{
+     "id": "G33",
+     "kind": "gate",
+     "name": "GEX wall: entry within 0.5% of the opposing option-OI wall (forward watch, low expectation)",
+     "key": "GEX wall (entry within 0.5% of the opposing option-OI wall: a call just under the call wall, a put just over the put wall)",
+     "registered": "2026-12-03",
+     "note": "Forward watch on sessions after 3 Dec only. A trade counts as 'blocked' when it enters within 0.5% of the opposing wall (call just under the stock's call wall = highest call open interest at or above the spot; put just over the put wall), levels from the 09:14 chain capture (gex_levels.py). Evidence at registration (gex_study.py, 26 days, 4,322 stock-days): GEX showed NO effect on day range (positive vs negative gamma third: 1.47 vs 1.46, p=0.87), on the move (p=0.53), or around the flip level (p=0.98); walls were touched slightly less than equally distant strikes (call 3.0% vs 4.5%, put 2.4% vs 3.7%), too small to trade; trades entering into a wall: 38 trades, avg -Rs 821 vs -Rs 186 for the rest, p=0.38. So this is registered as a low-expectation check, mostly to confirm the null on forward data. Pass mark as for gates: 8+ sessions, 30 blocked trades, forward change if enforced above 0, helped on 60% or more of blocked days; a pass would also need the random-blocking test p under 0.05. Information only."
   }
  ]
 }

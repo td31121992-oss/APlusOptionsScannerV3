@@ -135,7 +135,16 @@ def payload(day: str | None = None, symbol: str | None = None, root: Path = ROOT
         by: dict[float, dict[str, Any]] = {}
         for x in s["legs"]:
             by.setdefault(x["strike"], {"strike": x["strike"]})[x["side"]] = x
-        out["detail"] = {"symbol": s["symbol"], "spot": s["spot"], "captured_at": s["captured_at"], "expiry": s["expiry"], "reading": s["reading"], "insight": insight(s),
+        gex = None
+        try:
+            import gex_levels
+
+            g = gex_levels.levels(day, root).get(s["symbol"])
+            if g:
+                gex = {"call_wall": g["call_wall"], "put_wall": g["put_wall"], "call_edge": g["call_wall_edge"], "put_edge": g["put_wall_edge"], "flip": g["flip"], "regime": g["regime"], "iv": round(g["atm_iv"] * 100)}
+        except Exception:                                   # noqa: BLE001 - information only
+            gex = None
+        out["detail"] = {"gex": gex, "symbol": s["symbol"], "spot": s["spot"], "captured_at": s["captured_at"], "expiry": s["expiry"], "reading": s["reading"], "insight": insight(s),
                          "strikes": [by[k] for k in sorted(by)]}
     return out
 
@@ -170,8 +179,9 @@ function bubbles(st){var W=1180,H=420,L=56,B=34,T=10,R=14,b=$("bub");b.innerHTML
  st.slice().sort(function(a,c){return c.total_cr-a.total_cr}).forEach(function(x){var r=5+Math.sqrt(x.total_cr/mt)*30,col=x.reading==="BULLISH"?"#34d399":x.reading==="BEARISH"?"#f87171":"#94a3b8";
   var c=el(s,"circle",{cx:X(x.ce_cr),cy:Y(x.pe_cr),r:r,fill:col,"fill-opacity":.35,stroke:col,"stroke-width":sel===x.symbol?3:1});c.style.cursor="pointer";c.onclick=function(){load(x.symbol)};var t=document.createElementNS(NS,"title");t.textContent=x.symbol+"  calls "+x.ce_cr.toFixed(2)+" cr, puts "+x.pe_cr.toFixed(2)+" cr, "+x.reading;c.appendChild(t);
   if(r>13)el(s,"text",{x:X(x.ce_cr),y:Y(x.pe_cr)+3,fill:"#e7eefc","font-size":10,"text-anchor":"middle","pointer-events":"none"},x.symbol.slice(0,9))})}
+function gexBox(d){var g=d.gex;if(!g)return '<div class="sub">No GEX levels for this day.</div>';return '<div class="card" style="margin:0"><b>GEX levels</b> <span class="sub">(09:14 open interest; information only, a model)</span><div>Put wall <b>'+g.put_wall+(g.put_edge?'*':'')+'</b> &nbsp; Call wall <b>'+g.call_wall+(g.call_edge?'*':'')+'</b> &nbsp; Flip <b>'+(g.flip?Number(g.flip).toFixed(1):'-')+'</b></div><div class="sub">Net gamma '+(g.regime>0?'positive':'negative')+' (flat IV ~'+g.iv+'%). * = on the outermost strike kept, may lie further out. Tested on 26 days: no measurable effect on range or on trade results (gex_study.md).</div></div>'}
 function detail(d){sel=d.symbol;var c=$("det");c.style.display="";var mp=1e-9;d.strikes.forEach(function(k){["CE","PE"].forEach(function(s){if(k[s])mp=Math.max(mp,k[s].prem_cr)})});
- var h='<b style="font-size:16px">'+d.symbol+'</b> <span class="pill '+d.reading+'">'+d.reading+'</span> <span class="sub">spot '+n2(d.spot)+' | expiry '+d.expiry+' | capture '+d.captured_at.slice(11,16)+'</span><div class="two"><div><ul>'+d.insight.map(function(t){return '<li>'+t+'</li>'}).join("")+'</ul></div><div></div></div>';
+ var h='<b style="font-size:16px">'+d.symbol+'</b> <span class="pill '+d.reading+'">'+d.reading+'</span> <span class="sub">spot '+n2(d.spot)+' | expiry '+d.expiry+' | capture '+d.captured_at.slice(11,16)+'</span><div class="two"><div><ul>'+d.insight.map(function(t){return '<li>'+t+'</li>'}).join("")+'</ul></div><div>'+gexBox(d)+'</div></div>';
  h+='<table><thead><tr><th>Puts: premium cr</th><th>Put pressure</th><th>Put OI chg</th><th>Put price</th><th style="text-align:center">Strike</th><th>Call price</th><th>Call OI chg</th><th>Call pressure</th><th style="text-align:left">Calls: premium cr</th></tr></thead><tbody>';
  d.strikes.forEach(function(k){var p=k.PE,c=k.CE,atm=Math.abs(k.strike-d.spot)===Math.min.apply(null,d.strikes.map(function(z){return Math.abs(z.strike-d.spot)}));
   function bar(x,left){if(!x)return"";var w=Math.round(x.prem_cr/mp*130);return left?'<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px">'+x.prem_cr.toFixed(2)+'<span style="display:inline-block;height:12px;width:'+w+'px;background:#f87171;border-radius:3px"></span></div>':'<div style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;height:12px;width:'+w+'px;background:#34d399;border-radius:3px"></span>'+x.prem_cr.toFixed(2)+'</div>'}
