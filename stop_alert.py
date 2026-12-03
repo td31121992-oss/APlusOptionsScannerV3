@@ -33,6 +33,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 GRACE_SECONDS = 120          # two checks in a row (the task runs every minute)
 REMIND_SECONDS = 1800
+BUDGET_PAUSE_MAX_S = 2700    # option chain collector: a stop at the Upstox call ceiling is normal for up to this long (the allowance is a 30-minute window)
 MIN_FREE_GB = 3.0
 
 
@@ -117,7 +118,17 @@ def chain_data(max_age_s: float = 1500.0) -> Callable[[Context], tuple[bool, str
         if age > max_age_s:
             return False, f"no chain capture for {int(age // 60)} min (limit {int(max_age_s // 60)} min)"
         if int(h.get("symbols") or 0) > 0 and int(h.get("symbols_ok") or 0) == 0:
-            return False, f"last cycle captured 0 of {h.get('symbols')} stocks: {str(h.get('last_error') or '')[:140]}"
+            err = str(h.get("last_error") or "")
+            if "UpstoxLimit" in err and "used up" in err:                  # the collector stops itself at the shared 1,650-call ceiling by design; the allowance is a 30-minute window, so a pause longer than PAUSE_MAX_S is not that
+                rows = ROOT / "data" / "options_intelligence_upstox" / ctx.now.strftime("%Y-%m-%d") / "option_chain_rows.csv.gz"
+                try:
+                    rows_age = ctx.now.timestamp() - rows.stat().st_mtime
+                except OSError:
+                    rows_age = None
+                if rows_age is not None and rows_age <= BUDGET_PAUSE_MAX_S:
+                    return True, f"paused by the Upstox call budget (by design), last capture {int(rows_age // 60)} min ago"
+                return False, f"paused by the Upstox call budget for {'over ' + str(int(BUDGET_PAUSE_MAX_S // 60)) + ' min' if rows_age is None else str(int(rows_age // 60)) + ' min'} (limit {int(BUDGET_PAUSE_MAX_S // 60)} min): {err[:100]}"
+            return False, f"last cycle captured 0 of {h.get('symbols')} stocks: {err[:140]}"
         return True, f"{h.get('symbols_ok')} of {h.get('symbols')} stocks captured, {int(age // 60)} min ago"
     return check
 

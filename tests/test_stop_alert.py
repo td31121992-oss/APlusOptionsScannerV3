@@ -223,5 +223,46 @@ class HolidayNoticeTests(unittest.TestCase):
         self.assertEqual(sa.holiday_notices(datetime(2026, 11, 25, 21, 0, tzinfo=IST), self.NAMES, {}), [])
 
 
+class ChainBudgetTests(unittest.TestCase):
+    def run_check(self, health, rows_age_s):
+        import json, os, tempfile
+        from pathlib import Path
+
+        now = datetime(2026, 12, 3, 12, 0, tzinfo=IST)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "data" / "options_intelligence_upstox"
+            (folder / "2026-12-03").mkdir(parents=True)
+            (folder / "health.json").write_text(json.dumps(health), encoding="utf-8")
+            if rows_age_s is not None:
+                f = folder / "2026-12-03" / "option_chain_rows.csv.gz"
+                f.write_bytes(b"x")
+                os.utime(f, (now.timestamp() - rows_age_s,) * 2)
+            os.utime(folder / "health.json", (now.timestamp() - 30,) * 2)
+            old, sa.ROOT = sa.ROOT, root
+            try:
+                return sa.chain_data()(sa.Context([], now))
+            finally:
+                sa.ROOT = old
+
+    LIMIT = {"symbols": 93, "symbols_ok": 0, "last_error": "SYRMA: UpstoxLimit: shared Upstox budget (chain) used up: 1651/30min, 53/min across all processes"}
+
+    def test_budget_pause_is_fine_for_a_while(self):
+        ok, detail = self.run_check(self.LIMIT, 20 * 60)
+        self.assertTrue(ok)
+        self.assertIn("by design", detail)
+
+    def test_long_budget_pause_alerts(self):
+        ok, detail = self.run_check(self.LIMIT, 50 * 60)
+        self.assertFalse(ok)
+        self.assertIn("limit 45 min", detail)
+        self.assertFalse(self.run_check(self.LIMIT, None)[0])               # nothing captured today at all
+
+    def test_other_failures_still_alert(self):
+        ok, _ = self.run_check({"symbols": 93, "symbols_ok": 0, "last_error": "token rejected"}, 60)
+        self.assertFalse(ok)
+        self.assertTrue(self.run_check({"symbols": 93, "symbols_ok": 40, "last_error": ""}, 60)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
