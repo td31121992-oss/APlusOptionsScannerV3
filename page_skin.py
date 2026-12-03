@@ -89,6 +89,12 @@ def page_skin(html: str, host: str = "127.0.0.1") -> str:
     out = out.replace("</head>", head + "</head>", 1) if "</head>" in out else head + out
     out = out.replace("</body>", JS + "</body>", 1) if "</body>" in out else out + JS
     try:
+        import restart_buttons
+
+        out = restart_buttons.inject(out)
+    except Exception:                                      # noqa: BLE001 - the buttons are optional
+        pass
+    try:
         import robotics_theme
 
         return robotics_theme.inject(out)                  # the AI / robotics look on top (look only; see robotics_theme.py)

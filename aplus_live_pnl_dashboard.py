@@ -1566,6 +1566,12 @@ class Handler(BaseHTTPRequestHandler):
         import dashboard_skin
         _page = dashboard_skin.inject(index_strip.inject(_mobileize_html(HTML, self.headers.get("Host","127.0.0.1").split(":")[0])))
         try:
+            import restart_buttons
+
+            _page = restart_buttons.inject(_page)
+        except Exception:  # noqa: BLE001 - optional
+            pass
+        try:
             import robotics_theme
             _page = robotics_theme.inject(_page)      # AI / robotics look on top (look only)
         except Exception:  # noqa: BLE001 - a styling problem must never break the page
@@ -1580,6 +1586,14 @@ class Handler(BaseHTTPRequestHandler):
             return reply(403, {"ok": False, "message": "Not allowed from this address."})
         if dashboard_login.guard(self, "POST"):
             return
+        if self.path.split("?", 1)[0] == "/api/restart":
+            try:
+                import restart_buttons
+                length = min(int(self.headers.get("Content-Length") or 0), 2000)
+                req = json.loads(self.rfile.read(length) or b"{}")
+                return reply(200, restart_buttons.trigger(str(req.get("which", ""))))
+            except Exception:  # noqa: BLE001
+                return reply(400, {"ok": False, "message": "Bad request."})
         if self.path.split("?", 1)[0] == "/api/journal-note":
             try:
                 length = min(int(self.headers.get("Content-Length") or 0), 20000)
