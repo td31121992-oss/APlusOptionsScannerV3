@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
 import time
 from datetime import date, datetime, time as dtime
 from pathlib import Path
@@ -209,6 +210,13 @@ def shadow_tests(today: str) -> list[dict[str, Any]]:
 
                 if gate_trades is None:
                     gate_trades = sb.load_trades(upto=today)
+                    sb.add_canary(gate_trades)                # same preparation the scoreboard report does: without it every rule that reads a derived tag or the canary verdict shows 0 sessions
+                    try:
+                        import derived_tags
+
+                        derived_tags.enrich(gate_trades, ROOT)
+                    except Exception:                         # noqa: BLE001
+                        pass
                 fwd = [t for t in gate_trades if t["_day"] > reg]
                 if key in sb.GATES:
                     r = sb.gate_rows(fwd, only=[key])[0]
@@ -232,7 +240,25 @@ def shadow_tests(today: str) -> list[dict[str, Any]]:
     return out
 
 
-_CACHE: dict[str, Any] = {"t": 0.0, "tests": []}
+_CACHE: dict[str, Any] = {"t": 0.0, "tests": [], "busy": False}
+_REFRESH_S = 600
+
+
+def _refresh_tests(today: str) -> None:
+    """Scoring every forward test takes ~40 s (the derived tags are worked out from the recorded ticks), so it runs in a background thread and the page keeps showing the last result meanwhile."""
+    if _CACHE["busy"] or time.time() - _CACHE["t"] <= _REFRESH_S:
+        return
+    _CACHE["busy"] = True
+
+    def work() -> None:
+        try:
+            _CACHE["tests"], _CACHE["t"] = shadow_tests(today), time.time()
+        except Exception:                                     # noqa: BLE001
+            _CACHE["t"] = time.time() - _REFRESH_S + 60       # try again in a minute
+        finally:
+            _CACHE["busy"] = False
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 def payload(snapshot_fn: Callable[[], Mapping[str, Any]], entries_fn: Callable[[], Mapping[str, Any]] | None = None, now: datetime | None = None) -> dict[str, Any]:
@@ -252,8 +278,7 @@ def payload(snapshot_fn: Callable[[], Mapping[str, Any]], entries_fn: Callable[[
     except Exception:  # noqa: BLE001
         entries = None
     h = health(now, ages, log_facts(now), budget_facts(), entries)
-    if time.time() - _CACHE["t"] > 60:
-        _CACHE["tests"], _CACHE["t"] = shadow_tests(today), time.time()
+    _refresh_tests(today)
     return {"ok": True, "now": now.strftime("%H:%M:%S"), "date": now.strftime("%a %d %b %Y"), "health": h,
             "today": {k: snap.get(k) for k in ("trade_count", "open_count", "closed_count", "wins", "losses", "win_rate", "total_pnl", "closed_pnl", "open_pnl")},
             "capital_open": round(sum(float(p.get("capital") or 0) for p in positions), 2),   # money tied up in trades that are still open: falls as soon as one closes
