@@ -247,6 +247,15 @@ def ask(question: str, history: Sequence[Mapping[str, str]] | None = None, root:
         if len(_RECENT) >= MAX_PER_MINUTE:
             return {"ok": False, "answer": "Too many questions in a minute. Wait a little and try again."}
         _RECENT.append(now)
+    if client is None:                                     # exact lookups (our trades in a stock, an option's price path): no model, no key, no cost
+        try:
+            import ask_lookups
+
+            exact = ask_lookups.answer(question, root=root)
+        except Exception:                                  # noqa: BLE001
+            exact = None
+        if exact is not None:
+            return exact
     if spent_today(root) >= cap:
         return {"ok": False, "answer": f"Today's question budget (${cap:.2f}) is used up. It resets tomorrow, or raise APLUS_ASK_DAILY_USD_CAP in .env."}
     cl = client or _client()
@@ -291,9 +300,20 @@ button{padding:0 18px;border-radius:10px;border:1px solid #1c4a57;background:#0f
 <script>
 var H=[],log=document.getElementById("log"),q=document.getElementById("q"),go=document.getElementById("go");
 function add(c,t,meta){var d=document.createElement("div");d.className="m "+c;d.textContent=t;if(meta){var m=document.createElement("div");m.className="meta";m.textContent=meta;d.appendChild(m)}log.appendChild(d);d.scrollIntoView({block:"end"});return d}
+function chart(c){var P=c.points||[],W=760,Ht=260,L=48,R=10,T=24,B=24,ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","0 0 "+W+" "+Ht);s.style.cssText="width:100%;margin-top:8px;background:#0b1020;border-radius:8px";
+if(P.length<2)return s;var lo=Math.min.apply(null,P.map(function(p){return p[1]})),hi=Math.max.apply(null,P.map(function(p){return p[1]})),sp=(hi-lo)||1,mn=function(t){return +t.slice(0,2)*60+ +t.slice(3,5)},t0=mn(P[0][0]),t1=Math.max(mn(P[P.length-1][0]),t0+1);
+function X(t){return L+(mn(t)-t0)/(t1-t0)*(W-L-R)}function Y(v){return T+(hi-v)/sp*(Ht-T-B)}
+function el(n,a,tx){var e=document.createElementNS(ns,n);for(var k in a)e.setAttribute(k,a[k]);if(tx!=null)e.textContent=tx;s.appendChild(e);return e}
+el("text",{x:L,y:15,fill:"#e7eefc","font-size":13,"font-weight":700},c.title);
+for(var i=0;i<=4;i++){var v=lo+sp*i/4,y=Y(v);el("line",{x1:L,x2:W-R,y1:y,y2:y,stroke:"#27334d"});el("text",{x:L-4,y:y+4,fill:"#8ea0bd","font-size":11,"text-anchor":"end"},v.toFixed(2))}
+for(var h=Math.ceil(t0/60);h*60<=t1;h++){var hx=X(("0"+Math.floor(h)).slice(-2)+":00");el("text",{x:hx,y:Ht-6,fill:"#8ea0bd","font-size":11,"text-anchor":"middle"},h+":00")}
+el("polyline",{points:P.map(function(p){return X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)}).join(" "),fill:"none",stroke:"#22d3ee","stroke-width":1.6});
+[[c.high,"#34d399","H"],[c.low,"#f87171","L"]].forEach(function(m){if(m[0]){el("circle",{cx:X(m[0][0]),cy:Y(m[0][1]),r:4,fill:m[1]});el("text",{x:X(m[0][0])+6,y:Y(m[0][1])+(m[2]==="H"?-6:14),fill:m[1],"font-size":11},m[2]+" "+m[0][1].toFixed(2)+" "+m[0][0])}});
+(c.marks||[]).forEach(function(m){if(m[1]>0)el("circle",{cx:X(m[0]),cy:Y(m[1]),r:5,fill:"none",stroke:m[2]==="in"?"#fbbf24":"#a78bfa","stroke-width":2.5}).appendChild(document.createElementNS(ns,"title")).textContent=(m[2]==="in"?"our entry ":"our exit ")+m[1]+" at "+m[0]});
+return s}
 function send(txt){txt=(txt||q.value).trim();if(!txt)return;q.value="";add("u",txt);var w=add("a","Thinking...");go.disabled=true;
 fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:txt,history:H})}).then(function(r){return r.json()}).then(function(d){
-w.remove();add("a",d.answer||"No answer.",d.ok?("data as of "+String(d.as_of||"?").slice(0,16).replace("T"," ")+"  |  cost $"+d.usd+"  |  today $"+d.spent_today+" of $"+d.cap):"");
+w.remove();var bx=add("a",d.answer||"No answer.",d.ok?("data as of "+String(d.as_of||"?").slice(0,16).replace("T"," ")+(d.cap?("  |  cost $"+d.usd+"  |  today $"+d.spent_today+" of $"+d.cap):"  |  exact lookup, no cost")):"");if(d.chart)bx.appendChild(chart(d.chart));
 if(d.ok){H.push({role:"user",content:txt},{role:"assistant",content:d.answer});H=H.slice(-12)}}).catch(function(){w.remove();add("a","Could not reach the dashboard.")}).then(function(){go.disabled=false;q.focus()})}
 go.onclick=function(){send()};q.onkeydown=function(e){if(e.key==="Enter")send()};document.getElementById("chips").onclick=function(e){if(e.target.tagName==="SPAN")send(e.target.textContent)};
 </script></body></html>"""
