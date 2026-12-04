@@ -90,6 +90,8 @@ def add_canary(trades: list[dict[str, Any]]) -> None:
 GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Canary (no pile-on onto a side that is not working)": ("APLUS_CANARY_MODE", lambda t: None if t.get("_cn_ok") is None else not t["_cn_ok"]),
     "GEX wall (entry within 0.5% of the opposing option-OI wall: a call just under the call wall, a put just over the put wall)": ("-", lambda t: __import__("gex_levels").into_wall(t)),
+    "Stock already moving (no entry when the stock's average 5-minute range over the last hour is under 0.69%)": ("-", lambda t: None if _f(t.get("ctx_vol60_pct")) is None else _f(t.get("ctx_vol60_pct")) < 0.69),
+    "Real breakout only (block entries that are not a fresh, not-extended opening-range breakout in the trade's direction)": ("-", lambda t: (lambda v: None if v is None else not v)(__import__("breakout_candidates").trade_breakout(t))),
     "Quality score 4 or more of 7 (no cap on the number a day)": ("-", lambda t: None if _f(t.get("q_score")) is None else _f(t.get("q_score")) < 4),
     "Quality gate (score >= 6 of 7, max 6 a day)": ("APLUS_QUALITY_GATE_MODE", lambda t: None if _truthy(t.get("q_pass")) is None else not _truthy(t.get("q_pass"))),
     "Weak-market call gate (no CE into a weak market unless news / big buying)": ("APLUS_WEAKMKT_CE_MODE", lambda t: None if _truthy(t.get("wk_ok")) is None else not _truthy(t.get("wk_ok"))),

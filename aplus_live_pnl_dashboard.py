@@ -1216,6 +1216,18 @@ class Handler(BaseHTTPRequestHandler):
                     out = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
                 body = json.dumps(out).encode("utf-8"); ctype = "application/json"
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path in ("/breakout-candidates", "/api/breakout-candidates"):
+            import breakout_page
+            if path == "/breakout-candidates":
+                body = breakout_page.HTML.encode("utf-8"); ctype = "text/html; charset=utf-8"
+            else:
+                q = parse_query(self.path)
+                try:
+                    out = breakout_page.payload(q.get("day") or None, q.get("at") or None)
+                except Exception as exc:  # noqa: BLE001 - the page shows the message
+                    out = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}", "rows": [], "n": 0}
+                body = json.dumps(out, default=str).encode("utf-8"); ctype = "application/json"
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if path in ("/option-flow", "/api/option-flow"):
 
             import option_flow
