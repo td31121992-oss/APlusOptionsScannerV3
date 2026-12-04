@@ -7,9 +7,11 @@ From the per-minute market watch (data/chart_history/<day>/market_watch_1m.csv) 
     fresh           the breakout started no more than MAX_AGE_MIN minutes ago (older ones are chases)
     not extended    the price is no more than MAX_EXT_PCT beyond the broken level (further = chasing)
     moving          average 5-minute range of the last hour (from the 1-minute prices) at least MIN_VOL60_PCT (quiet stocks lost money in our trade history, both halves)
+    wide range      the opening range is at least MIN_OR_WIDTH_PCT wide (high over low)
+    early           the breakout started before EARLY_BEFORE
     sector agrees   the stock's sector (median move from the previous close) points the same way
 
-Volume is not in this file, so it is not part of the test. Each candidate gets a score = how many of the four tests (fresh, not extended, moving, sector) it passes; the list
+Volume is not in this file, so it is not part of the test. Each candidate gets a score = how many of the six tests (fresh, not extended, moving, wide range, early, sector) it passes; the list
 shows all breakouts, best first, with the failed tests named. breakout_study.py checks on the saved days whether the tests tell winners from losers.
 """
 
@@ -24,6 +26,8 @@ ROOT = Path(__file__).resolve().parent
 BUFFER_PCT = 0.10
 MAX_AGE_MIN = 30
 MAX_EXT_PCT = 1.0
+MIN_OR_WIDTH_PCT = 1.2       # wide opening range: runners were 6% of breakouts from the narrowest quarter and 18% from the widest, in both halves of the days
+EARLY_BEFORE = "10:00"       # the break started before this time: 15% runners before 10:00 against 5.5% after 10:30
 MIN_VOL60_PCT = 0.40        # measured from the once-a-minute prices; the trade tag (true 5-minute candle ranges) reads 1.72x higher (corr 0.94), so this equals its 0.69%
 OR_END = "09:29"
 FIRST_SCAN = "09:30"
@@ -108,8 +112,9 @@ def evaluate(sym: str, d: dict[str, Any], at: str, sectors: dict[str, float]) ->
     v = vol60(rows, last[0])
     sec = sectors.get(d["sector"])
     sec_ok = None if sec is None else (sec > 0.1 if side == "BULLISH" else sec < -0.1)
-    tests = {"fresh": age <= MAX_AGE_MIN, "not extended": ext <= MAX_EXT_PCT, "moving": v is not None and v >= MIN_VOL60_PCT, "sector agrees": bool(sec_ok)}
-    return {"symbol": sym, "side": side, "sector": d["sector"], "time": last[0], "price": px, "level": level, "or_high": or_hi, "or_low": or_lo, "ext_pct": round(ext, 2),
+    or_w = (or_hi / or_lo - 1) * 100
+    tests = {"fresh": age <= MAX_AGE_MIN, "not extended": ext <= MAX_EXT_PCT, "moving": v is not None and v >= MIN_VOL60_PCT, "wide range": or_w >= MIN_OR_WIDTH_PCT, "early": first < EARLY_BEFORE, "sector agrees": bool(sec_ok)}
+    return {"symbol": sym, "side": side, "sector": d["sector"], "time": last[0], "price": px, "level": level, "or_high": or_hi, "or_low": or_lo, "or_width": round(or_w, 2), "ext_pct": round(ext, 2),
             "first_break": first, "age_min": age, "vol60": None if v is None else round(v, 2), "sector_move": None if sec is None else round(sec, 2),
             "from_prev_close": last[4], "tests": tests, "score": sum(tests.values()), "failed": [k for k, ok in tests.items() if not ok]}
 
@@ -158,7 +163,7 @@ def main() -> int:
     res = scan(day, at)
     print(f"{day} {at or 'latest'}: {len(res)} breakouts")
     for x in res[:25]:
-        print(f"{x['symbol']:12s}{x['side'][:4]} score {x['score']}/4  broke {x['first_break']} ({x['age_min']}m ago)  {x['ext_pct']:+.2f}% past {x['level']:g}  vol60 {x['vol60']}  sector {x['sector_move']}  fails: {', '.join(x['failed']) or '-'}")
+        print(f"{x['symbol']:12s}{x['side'][:4]} score {x['score']}/6  broke {x['first_break']} ({x['age_min']}m ago)  {x['ext_pct']:+.2f}% past {x['level']:g}  vol60 {x['vol60']}  sector {x['sector_move']}  fails: {', '.join(x['failed']) or '-'}")
     return 0
 
 

@@ -67,19 +67,21 @@ def run() -> str:
     mid = days[len(days) // 2]
     L = [f"# Breakout study - {len(E)} first breakouts, {len(days)} days ({days[0]} to {days[-1]}); halves split at {mid}", "", "Moves are the STOCK in the breakout direction after the event (no option prices, no costs).", ""]
     L.append(line("all breakouts", E))
-    for name in ("fresh", "not extended", "moving", "sector agrees"):
+    for name in ("fresh", "not extended", "moving", "wide range", "early", "sector agrees"):
         L += ["", f"## {name}"]
         for lab, ok in (("passes", True), ("fails", False)):
             g = [e for e in E if e["tests"][name] is ok]
             L.append(line(lab, g))
             L.append("    " + line("1st half", [e for e in g if e["day"] < mid]).lstrip("- "))
             L.append("    " + line("2nd half", [e for e in g if e["day"] >= mid]).lstrip("- "))
-    L += ["", "## by score (tests passed of 4)"]
-    for s in range(5):
+    L += ["", "## by score (tests passed of 6)"]
+    for s in range(7):
         L.append(line(f"score {s}", [e for e in E if e["score"] == s]))
-    L += ["", "## the list as built: all 4 tests pass", line("score 4", [e for e in E if e["score"] == 4]),
-          "    " + line("1st half", [e for e in E if e["score"] == 4 and e["day"] < mid]).lstrip("- "), "    " + line("2nd half", [e for e in E if e["score"] == 4 and e["day"] >= mid]).lstrip("- "),
-          "", "Reading: a test only earns a place if 'passes' beats 'fails' in BOTH halves."]
+    L += ["", "## the list as built"]
+    for lo in (6, 5):
+        g = [e for e in E if e["score"] >= lo]
+        L += [line(f"score {lo} or more of 6", g), "    " + line("1st half", [e for e in g if e["day"] < mid]).lstrip("- "), "    " + line("2nd half", [e for e in g if e["day"] >= mid]).lstrip("- ")]
+    L += ["", "Reading: a test only earns a place if 'passes' beats 'fails' in BOTH halves. The wide-range and early tests were chosen after looking at the same days (in-sample); the two halves agree, but only forward data proves it."]
     return "\n".join(L)
 
 
