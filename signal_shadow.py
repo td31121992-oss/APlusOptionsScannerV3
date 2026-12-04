@@ -32,7 +32,43 @@ def group_of(status: str) -> str:
     return "OTHER"
 
 
+BREAKOUT_ALL6 = "BREAKOUT_ALL6"                         # S03 (4 Dec 2026): first opening-range breakout per stock that passes all six breakout_candidates tests; direction ANY = both sides
+
+
+def breakout_day_moves(day: str, direction: str) -> list[float]:
+    """The STOCK move from the breakout minute to 15:15, in the breakout direction, for the first breakout of each stock when it passes all six tests (same event definition as breakout_study.py)."""
+    import breakout_candidates as bc
+
+    data = bc.load_day(day, ROOT)
+    if len(data) < 50:
+        return []
+    seen: set[str] = set()
+    out: list[float] = []
+    for hh in range(9, 11):
+        for mm in range(0, 60, 5):
+            at = f"{hh:02d}:{mm:02d}"
+            if not "09:30" <= at <= "10:30":
+                continue
+            secs = bc.sector_moves(data, at)
+            for sym, d in data.items():
+                if sym in seen:
+                    continue
+                x = bc.evaluate(sym, d, at, secs)
+                if not x:
+                    continue
+                seen.add(sym)
+                if x["score"] < 6 or direction not in ("ANY", x["side"]):
+                    continue
+                sign = 1 if x["side"] == "BULLISH" else -1
+                later = [r for r in d["rows"] if x["time"] <= r[0] <= "15:15"]
+                if len(later) >= 5:
+                    out.append(sign * (later[-1][1] / later[0][1] - 1) * 100)
+    return out
+
+
 def day_moves(day: str, group: str, direction: str) -> list[float]:
+    if group == BREAKOUT_ALL6:
+        return breakout_day_moves(day, direction)
     f, m = ROOT / "data" / "signal_snapshots" / f"{day}.csv", ROOT / "data" / "chart_history" / day / "market_watch_1m.csv"
     if not (f.exists() and m.exists()):
         return []

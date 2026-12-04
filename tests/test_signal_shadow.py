@@ -48,3 +48,19 @@ class EarlyExtTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BreakoutAll6Tests(unittest.TestCase):
+    def test_group_is_routed_and_empty_without_data(self):
+        import tempfile
+        from pathlib import Path
+
+        import signal_shadow as ss
+
+        old = ss.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                ss.ROOT = Path(t)
+                self.assertEqual(ss.day_moves("2026-12-05", ss.BREAKOUT_ALL6, "ANY"), [])
+        finally:
+            ss.ROOT = old
