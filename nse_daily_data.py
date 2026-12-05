@@ -185,10 +185,10 @@ def _write_csv(path: Path, fields: list[str], rows: Iterable[Mapping[str, Any]],
 
 
 def process_day(fetcher: Fetcher, day: date, symbols: list[str], root: Path = ROOT, force: bool = False) -> str:
-    """Download and store one day. Returns 'stored', 'exists', 'no file' (holiday / not published) or 'partial'."""
+    """Download and store one day. Returns 'stored', 'exists', 'no file' (holiday / not published) or 'partial' (no F&O file yet: tried again on the next run)."""
     ds = day.isoformat()
     p = day_paths(root, ds)
-    if p["summary"].exists() and not force:
+    if p["summary"].exists() and p["fo"].exists() and not force:     # a summary without its F&O file is a PARTIAL day (the F&O file was not published yet): fetch it again
         return "exists"
     raw_d = fetcher.get(url_delivery(day))
     raw_f = fetcher.get(url_fo(day))
