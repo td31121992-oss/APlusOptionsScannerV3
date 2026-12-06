@@ -307,7 +307,7 @@ class OptionChainTests(unittest.TestCase):
     def test_unknown_underlying_and_no_token(self):
         with self.assertRaises(UpstoxError):
             self.client({}).get_option_chain(1)
-        with self.assertRaises(UpstoxError):
+        with mock.patch.dict(os.environ, {"UPSTOX_ANALYTICS_TOKEN": "", "UPSTOX_ACCESS_TOKEN": ""}), self.assertRaises(UpstoxError):     # "no token" must mean none, whatever another test loaded from .env
             UpstoxClient(token="", session=FakeSession({"/v2/option/contract": Resp(200, {"data": []})}), master=MASTER).get_expiries(11536)
 
 

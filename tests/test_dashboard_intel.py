@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+import os
 import unittest.mock
 import urllib.request
 from datetime import datetime, time as clock_time
@@ -34,6 +35,10 @@ class MarketTests(unittest.TestCase):
         _write(self.base, "data/safety/nse_holidays.csv", "date,description\n2026-10-20,Dussehra\n")
 
     def test_states(self) -> None:
+        env = unittest.mock.patch.dict(os.environ)             # the cut-off for new entries comes from the environment; use the default whatever another test loaded
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("INTRADAY_LAST_NEW_ENTRY", None)
         self.assertEqual(di.market_status(ist(2026, 10, 7, 10, 0), self.base)["state"], "OPEN")
         self.assertTrue(di.market_status(ist(2026, 10, 7, 10, 0), self.base)["entries_open"])
         late = di.market_status(ist(2026, 10, 7, 14, 0), self.base)

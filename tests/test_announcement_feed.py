@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import json
 import tempfile
+import unittest.mock
+import os
 import unittest
 from datetime import date, datetime
 from pathlib import Path
@@ -127,6 +129,10 @@ class GateIntegrationTests(unittest.TestCase):
             engine = sg.SafetyGateEngine(sg.SafetyGateConfig(), data_dir=tmp)
             today = date(2026, 10, 7)
             value = lambda c: getattr(c.status, "value", c.status)
+            env = unittest.mock.patch.dict(os.environ)             # the block switch is an environment setting; use the default whatever another test loaded
+            env.start()
+            self.addCleanup(env.stop)
+            os.environ.pop("APLUS_CORPORATE_EVENT_BLOCK", None)
             self.assertEqual(value(engine._corporate_event_check("TCS", today)), "BLOCK")
             self.assertEqual(value(engine._corporate_event_check("INFY", today)), "WARN")
             self.assertEqual(value(engine._corporate_event_check("WIPRO", today)), "PASS")
