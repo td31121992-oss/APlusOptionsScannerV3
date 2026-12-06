@@ -592,6 +592,7 @@ HTML = '''<!doctype html>
 .tablewrap{padding:0 24px 24px}table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 th,td{padding:10px;border-bottom:1px solid var(--line);font-size:13px;text-align:left;white-space:nowrap}
 th{color:var(--muted);font-weight:600;background:#0f1729;position:sticky;top:0}.right{text-align:right}
+#rows{counter-reset:tn}#rows tr:not(.scanrow){counter-increment:tn}#rows tr:not(.scanrow)>td:first-child::before{content:counter(tn);display:inline-block;min-width:22px;margin-right:8px;color:#8ea0bd;font-weight:600;text-align:right}
 tr:hover{background:#18233b}.pill{padding:3px 8px;border-radius:999px;font-size:12px}.open{background:#1e3a5f}.closed{background:#243326}.loss{color:var(--red)}.win{color:var(--green)}
 .watermark{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%) rotate(-24deg);font-size:58px;font-weight:700;letter-spacing:2px;color:rgba(231,238,252,.085);white-space:nowrap;pointer-events:none;user-select:none;z-index:0}
 .header,.grid,.tablewrap{position:relative;z-index:1}
