@@ -61,6 +61,10 @@ def checks() -> list[Check]:
         Check("Pattern log candles", "data/pattern_log/candles", time(17, 30), "dir"),
         Check("Per-minute market watch", "data/chart_history/{day}/market_watch_1m.csv", time(15, 45), written_after=time(15, 15)),
         Check("NSE end-of-day summary", "data/nse_daily/summary/{day}.csv", time(23, 0), written_after=None),
+        Check("Safety data: F&O ban list", "data/safety/mwpl_status.csv", time(9, 0), written_after=None),         # the 08:45 refresh once half-failed (4 Dec) with nothing to say so
+        Check("Safety data: holidays", "data/safety/nse_holidays.csv", time(9, 0), written_after=None),
+        Check("Safety data: corporate events", "data/safety/corporate_events.csv", time(9, 0), written_after=None),
+        Check("Safety data: ex-dates", "data/safety/corporate_actions.csv", time(9, 0), written_after=None),
     ]
 
 

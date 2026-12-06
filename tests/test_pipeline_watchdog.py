@@ -86,3 +86,23 @@ class CompletenessTests(unittest.TestCase):
             (d / "2026-12-04.csv").write_text("day,symbol,fut_oi\n" + "".join(f"2026-12-04,S{i},100\n" for i in range(200)), encoding="utf-8")
             res = [r for r in pw.completeness(now, root) if r["name"] == "NSE summary complete"]
             self.assertEqual(res[0]["status"], "OK")
+
+
+class SafetyDataChecksTests(unittest.TestCase):
+    def test_safety_files_are_watched_and_a_half_failed_refresh_is_caught(self):
+        names = [c.name for c in pw.checks() if c.name.startswith("Safety data")]
+        self.assertEqual(len(names), 4)
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / "data" / "safety").mkdir(parents=True)
+            f = root / "data" / "safety" / "corporate_events.csv"
+            f.write_text("x", encoding="utf-8")
+            chk = [c for c in pw.checks() if c.path.endswith("corporate_events.csv")][0]
+            fri = datetime(2026, 12, 4, 8, 45).timestamp()
+            os.utime(f, (fri, fri))
+            ok = pw.evaluate(chk, datetime(2026, 12, 4, 9, 30), root, trading=lambda d: d.weekday() < 5)
+            self.assertEqual(ok["status"], "OK")
+            thu = datetime(2026, 12, 3, 8, 45).timestamp()
+            os.utime(f, (thu, thu))                                   # the refresh failed on Friday: file still from Thursday
+            bad = pw.evaluate(chk, datetime(2026, 12, 4, 9, 30), root, trading=lambda d: d.weekday() < 5)
+            self.assertEqual(bad["status"], "STALE")
