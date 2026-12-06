@@ -58,6 +58,7 @@ html.compact .filterbar{padding:2px 14px 8px!important;position:relative}
 html.compact .tablewrap{padding:0 14px 20px!important}
 html.compact table{border-radius:10px!important;font-size:12.5px}
 html.compact th,html.compact td{padding:6px 9px!important;font-size:12.5px!important}
+html.compact table{overflow:visible!important}
 html.compact th{top:44px!important;z-index:5;font-size:11px!important;text-transform:uppercase;letter-spacing:.4px}
 html.compact tr:hover{background:#15203a}
 html.compact .colBtn{margin-left:auto;font:600 11.5px inherit;color:#8aa0c6;background:transparent;border:1px solid var(--line);border-radius:7px;padding:4px 9px;cursor:pointer}
