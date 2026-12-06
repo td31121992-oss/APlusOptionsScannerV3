@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,11 @@ TRADE = {"paper_trade_id": "PT-1", "symbol": "TEST", "direction": "BEARISH", "op
 
 
 class TradeChartTests(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(os.environ)                  # trade_chart loads the real .env (token, limits); keep that out of every test that runs after this one
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_levels_for_option_and_stock_have_entry_sl_and_three_targets(self) -> None:
         lv = tc.levels(TRADE)
         self.assertEqual([x["name"] for x in lv["option"]], ["Entry", "SL", "T1", "T2", "T3"])

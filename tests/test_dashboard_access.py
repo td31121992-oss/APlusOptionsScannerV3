@@ -45,7 +45,10 @@ class ServerGuardTests(unittest.TestCase):
 
     def test_loopback_client_allowed_by_default(self) -> None:
         port = self._server()
-        self.assertEqual(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=20).status, 200)
+        import dashboard_login
+
+        with mock.patch.object(dashboard_login, "guard", return_value=False):      # this test is about the network guard; the password gate has its own tests
+            self.assertEqual(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=20).status, 200)
 
     def test_disallowed_client_gets_403(self) -> None:
         port = self._server()

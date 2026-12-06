@@ -48,7 +48,9 @@ INDUSTRY_LABEL = {
     "Diversified": "Diversified", "Financial Services": "NBFC & Insurance",
 }
 MANUAL = {"UJJIVANSFB": ("Private Banks", "manual: a small finance bank that is not in the Nifty 500 file"),
-          "ICICIPRULI": ("NBFC & Insurance", "manual: a life insurer that is not in the Nifty 500 file")}                  # any F&O stock missing from the NSE files
+          "ICICIPRULI": ("NBFC & Insurance", "manual: a life insurer that is not in the Nifty 500 file"),
+          "APARINDS": ("Capital Goods", "manual: cables and conductors maker, not in the Nifty 500 file"),
+          "ACUTAAS": ("Pharma/Healthcare", "manual: pharma ingredients maker, not in the Nifty 500 file")}                  # any F&O stock missing from the NSE files
 
 
 def download() -> None:

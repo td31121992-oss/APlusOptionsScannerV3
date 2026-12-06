@@ -56,6 +56,7 @@ class OptionTagTests(unittest.TestCase):
     def test_contract_quality_and_iv_rank(self):
         import tempfile
         from pathlib import Path
+        from unittest import mock
 
         import iv_history as ivh
 
@@ -64,7 +65,9 @@ class OptionTagTests(unittest.TestCase):
         for k in s.strikes:
             for lg in (k.call, k.put):
                 lg.ltp, lg.bid, lg.ask, lg.previous_close = 5.0, 4.9, 5.1, 4.0
-        t = ot.chain_tags(s, "BULLISH", 100.0)
+        with tempfile.TemporaryDirectory() as hist:                # the real data/iv_history must not collect this test's fake stock
+            with mock.patch.object(ivh, "_path", lambda sym, root: Path(hist) / f"{sym}.csv"):
+                t = ot.chain_tags(s, "BULLISH", 100.0)
         self.assertEqual(t["oc_k_strike"], 100)                    # 99.5 wanted: nearest listed strike
         self.assertAlmostEqual(t["oc_k_spread_pct"], 4.0, places=1)
         self.assertEqual(t["oc_k_run_pct"], 25.0)
