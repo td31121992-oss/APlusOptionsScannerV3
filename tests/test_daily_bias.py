@@ -42,6 +42,27 @@ class DailyBiasTests(unittest.TestCase):
             self.assertGreater(len(mv), 1)
             self.assertEqual(db.score_day("2026-12-01", root), [])                  # no earlier file
 
+    def test_fall_on_delivery_rule_and_rule_split(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for k in range(12):                                         # 12 earlier files: delivery 40 for every stock
+                day = f"2026-11-{k + 1:02d}"
+                _write(root, day, [_row(day, f"S{i:03d}", 100.0, 100.0, 1000, 10, 1000, 500) for i in range(100)])
+            day = "2026-11-20"
+            rows = [_row(day, f"S{i:03d}", 100.0, 100.0, 1000, 10, 1000, 500) for i in range(100)]
+            rows[0] = _row(day, "S000", 98.0, 100.0, 1000, 10, 1000, 500)               # down 2% ...
+            rows[0][8] = 60                                                              # ... on delivery 60 = 1.5x its 40 average -> FALL_ON_DELIVERY
+            rows[1] = _row(day, "S001", 98.0, 100.0, 1000, 10, 1000, 500)               # down 2% on normal delivery -> no
+            _write(root, day, rows)
+            got = {(r["symbol"], r["rule"]) for r in db.bias(day, root)["rows"]}
+            self.assertIn(("S000", "FALL_ON_DELIVERY"), got)
+            self.assertNotIn(("S001", "FALL_ON_DELIVERY"), got)
+            nxt = "2026-11-21"
+            _write(root, nxt, [_row(nxt, f"S{i:03d}", 101.0 if i == 0 else 100.0, 100.0, 1000, 0, 1000, 500) for i in range(100)])
+            moves = db.score_day(nxt, root, db.S05_RULES)
+            self.assertEqual(len(moves), 1)
+            self.assertAlmostEqual(moves[0], 1.0, places=1)                              # S000 rose 1% while the market median was flat
+
     def test_missing_files(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertFalse(db.bias(None, Path(t))["ok"])

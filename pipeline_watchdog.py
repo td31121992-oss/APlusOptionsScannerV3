@@ -59,6 +59,8 @@ def checks() -> list[Check]:
         Check("Premium tracker", "data/premium_tracker", time(17, 30), "dir"),
         Check("Pattern log", "data/pattern_log", time(17, 30), "dir"),
         Check("Pattern log candles", "data/pattern_log/candles", time(17, 30), "dir"),
+        Check("Per-minute market watch", "data/chart_history/{day}/market_watch_1m.csv", time(15, 45), written_after=time(15, 15)),
+        Check("NSE end-of-day summary", "data/nse_daily/summary/{day}.csv", time(23, 0), written_after=None),
     ]
 
 
@@ -118,8 +120,45 @@ def evaluate(check: Check, now: datetime, root: Path = ROOT, trading: Callable[[
     return result
 
 
+def completeness(now: datetime, root: Path = ROOT, trading: Callable[[date], bool] = is_trading_day) -> list[dict[str, str]]:
+    """A file that exists can still be hollow (the NSE collector once kept days with blank F&O columns). Checks the content of the two data inputs the research depends on."""
+    import csv
+
+    out: list[dict[str, str]] = []
+
+    def add(name: str, day: date, problem: str) -> None:
+        out.append({"name": name, "due_day": day.isoformat(), "status": "INCOMPLETE" if problem else "OK", "detail": problem or "complete"})
+
+    day = due_day(now, time(15, 45), trading)
+    path = root / "data" / "chart_history" / day.isoformat() / "market_watch_1m.csv"
+    if path.is_file():
+        syms: set[str] = set()
+        last = ""
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as h:
+                for r in csv.DictReader(h):
+                    syms.add(r.get("symbol", ""))
+                    last = max(last, str(r.get("minute", ""))[:5])
+        except OSError:
+            pass
+        add("Market watch complete", day, "" if len(syms) >= 150 and last >= "15:15" else f"{len(syms)} stocks, last minute {last or 'none'} (needs 150+ stocks and data to 15:15)")
+    nday = due_day(now, time(23, 0), trading)
+    npath = root / "data" / "nse_daily" / "summary" / f"{nday.isoformat()}.csv"
+    if npath.is_file():
+        rows = []
+        try:
+            with npath.open(encoding="utf-8-sig", newline="") as h:
+                rows = list(csv.DictReader(h))
+        except OSError:
+            pass
+        blank = sum(1 for r in rows if not str(r.get("fut_oi", "")).strip()) / len(rows) if rows else 1.0
+        add("NSE summary complete", nday, "" if len(rows) >= 150 and blank <= 0.2 else f"{len(rows)} stocks, {blank:.0%} with blank futures open interest")
+    return out
+
+
 def run_checks(now: datetime, root: Path = ROOT, items: Sequence[Check] | None = None) -> list[dict[str, str]]:
-    return [evaluate(c, now, root) for c in (items if items is not None else checks())]
+    res = [evaluate(c, now, root) for c in (items if items is not None else checks())]
+    return res + (completeness(now, root) if items is None else [])
 
 
 def render(now: datetime, results: Sequence[dict[str, str]]) -> str:

@@ -104,10 +104,10 @@ def day_moves(day: str, group: str, direction: str) -> list[float]:
 def score(key: str, registered: str, today: str) -> dict:
     """sessions seen after the registration day, signals counted, average % move to 15:15, share of sessions whose average was positive."""
     group, _, direction = key.partition(":")
-    if group == "DAILY_BIAS":                              # S04: next-day move against the market median for the evening NSE-file bias list (daily_bias.py)
+    if group in ("DAILY_BIAS", "DAILY_BIAS_BOUNCE"):       # S04 / S05: next-day move against the market median for the evening NSE-file bias list (daily_bias.py)
         import daily_bias
 
-        per_day = {d: v for d in daily_bias.files(ROOT) if registered < d <= today and (v := daily_bias.score_day(d, ROOT))}
+        per_day = {d: v for d in daily_bias.files(ROOT) if registered < d <= today and (v := daily_bias.score_day(d, ROOT, daily_bias.S05_RULES if group == "DAILY_BIAS_BOUNCE" else daily_bias.S04_RULES))}
         allv = [x for v in per_day.values() for x in v]
         pos = [1 for v in per_day.values() if sum(v) / len(v) > 0]
         return {"sessions": len(per_day), "signals": len(allv), "avg_move_pct": (sum(allv) / len(allv)) if allv else None, "pos_days": round(100 * len(pos) / len(per_day)) if per_day else None}

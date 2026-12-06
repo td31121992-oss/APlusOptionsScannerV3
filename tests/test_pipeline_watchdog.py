@@ -65,3 +65,24 @@ class RunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompletenessTests(unittest.TestCase):
+    def test_blank_nse_summary_is_flagged_and_full_one_passes(self):
+        import tempfile
+        from datetime import datetime
+        from pathlib import Path
+
+        import pipeline_watchdog as pw
+
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            now = datetime(2026, 12, 7, 6, 0)               # Monday morning: the due day is Friday 4 Dec
+            d = root / "data" / "nse_daily" / "summary"
+            d.mkdir(parents=True)
+            (d / "2026-12-04.csv").write_text("day,symbol,fut_oi\n" + "".join(f"2026-12-04,S{i},\n" for i in range(200)), encoding="utf-8")
+            res = [r for r in pw.completeness(now, root) if r["name"] == "NSE summary complete"]
+            self.assertEqual(res[0]["status"], "INCOMPLETE")
+            (d / "2026-12-04.csv").write_text("day,symbol,fut_oi\n" + "".join(f"2026-12-04,S{i},100\n" for i in range(200)), encoding="utf-8")
+            res = [r for r in pw.completeness(now, root) if r["name"] == "NSE summary complete"]
+            self.assertEqual(res[0]["status"], "OK")
