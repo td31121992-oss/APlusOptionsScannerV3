@@ -139,6 +139,8 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Only stocks in play (first 5-minute volume at least 3x its 14-session average)  [derived]": ("-", lambda t: _truthy(t.get("dx_rvol3_block"))),
     "4th or later trade of the day on the same side in one NSE sector (crowded sector)  [derived]": ("-", lambda t: _truthy(t.get("dx_crowd4"))),
     "Entered before 09:35  [derived]": ("-", lambda t: _truthy(t.get("dx_early0935"))),
+    # Forward test registered 7 Dec 2026 (in-sample 15 Oct - 7 Dec: 901 trades -Rs 318,913, the window alone 545 trades -Rs 86,000; edges chosen after looking). Counts from 8 Dec.
+    "Entry outside 09:35-11:00 (forward test from 8 Dec)": ("-", lambda t: None if len(str(t.get("entry_time") or "")) < 16 else not "09:35" <= str(t["entry_time"])[11:16] < "11:00"),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
 }
