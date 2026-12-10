@@ -39,6 +39,46 @@ def marks(candles: list[dict[str, Any]], indicators: dict[str, Any] | None) -> l
     return out
 
 
+def local_candles(symbol: str, day: str, root: Path = ROOT, minutes: int = 5) -> list[dict[str, Any]]:
+    """5-minute candles from data/chart_history/<day>/market_watch_1m.csv (one last price a minute, so wicks are approximate). Same time convention as
+    the API candles: IST clock time stored as a UTC epoch."""
+    import calendar
+    import csv
+
+    out: dict[int, dict[str, Any]] = {}
+    seen_hi, seen_lo = 0.0, 0.0                              # the file's running day high / low: a new extreme belongs to the candle of the minute it appeared
+    try:
+        with (root / "data" / "chart_history" / day / "market_watch_1m.csv").open(encoding="utf-8-sig", newline="") as h:
+            for r in csv.DictReader(h):
+                if r.get("symbol") != symbol:
+                    continue
+                try:
+                    px = float(r.get("ltp") or 0)
+                    hh, mm = int(str(r["minute"])[:2]), int(str(r["minute"])[3:5])
+                except (TypeError, ValueError, KeyError):
+                    continue
+                if px <= 0:
+                    continue
+                y, mo, d = (int(x) for x in day.split("-"))
+                t = calendar.timegm((y, mo, d, hh, mm - mm % minutes, 0))
+                c = out.get(t)
+                if c is None:
+                    c = out[t] = {"t": t, "o": px, "h": px, "l": px, "c": px}
+                else:
+                    c["h"], c["l"], c["c"] = max(c["h"], px), min(c["l"], px), px
+                try:
+                    dh, dl = float(r.get("day_high") or 0), float(r.get("day_low") or 0)
+                except ValueError:
+                    dh, dl = 0.0, 0.0
+                if dh > seen_hi:
+                    c["h"], seen_hi = max(c["h"], dh), dh
+                if dl > 0 and (seen_lo == 0 or dl < seen_lo):
+                    c["l"], seen_lo = min(c["l"], dl), dl
+    except OSError:
+        return []
+    return [out[k] for k in sorted(out)]
+
+
 def payload(symbol: str, root: Path = ROOT) -> dict[str, Any]:
     symbol = str(symbol or "").strip().upper()
     cached = _CACHE.get(symbol)
@@ -56,6 +96,8 @@ def payload(symbol: str, root: Path = ROOT) -> dict[str, Any]:
         candles = trade_chart._candles(trade_chart._UNIVERSE[symbol], "NSE_EQ", "EQUITY", date.today().isoformat())
     except Exception as exc:                                # noqa: BLE001
         return {"ok": False, "error": type(exc).__name__}
+    if not candles:                                         # API empty or out of budget: build them from the per-minute prices we already save
+        candles = local_candles(symbol, date.today().isoformat(), root)
     try:
         ind = json.loads((root / "data" / "reports" / "daily_indicators.json").read_text(encoding="utf-8")).get("symbols", {}).get(symbol)
     except (OSError, ValueError):

@@ -36,5 +36,33 @@ class MarkTests(unittest.TestCase):
         self.assertTrue(callable(dash.stock_chart.payload))
 
 
+class LocalCandleTests(unittest.TestCase):
+    def test_minute_prices_become_five_minute_candles(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "data" / "chart_history" / "2026-12-10"
+            folder.mkdir(parents=True)
+            rows = [("09:15", "AAA", 100), ("09:16", "AAA", 103), ("09:17", "BBB", 50), ("09:19", "AAA", 99), ("09:20", "AAA", 101)]
+            (folder / "market_watch_1m.csv").write_text("minute,symbol,ltp\n" + "".join(f"{m},{s},{p}\n" for m, s, p in rows), encoding="utf-8")
+            c = sc.local_candles("AAA", "2026-12-10", Path(tmp))
+        self.assertEqual([(x["o"], x["h"], x["l"], x["c"]) for x in c], [(100, 103, 99, 99), (101, 101, 101, 101)])
+        self.assertEqual(c[1]["t"] - c[0]["t"], 300)
+        self.assertEqual(sc._hm(c[0]["t"]), "09:15")                   # same clock convention as the API candles
+
+    def test_running_day_high_and_low_reach_the_candles(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "data" / "chart_history" / "2026-12-10"
+            folder.mkdir(parents=True)
+            rows = [("09:15", 100, 104, 98), ("09:16", 101, 104, 98), ("09:21", 99, 104, 96)]      # the open spike to 104 happened before the first saved minute
+            (folder / "market_watch_1m.csv").write_text("minute,symbol,ltp,day_high,day_low\n" + "".join(f"{m},AAA,{p},{h},{l}\n" for m, p, h, l in rows), encoding="utf-8")
+            c = sc.local_candles("AAA", "2026-12-10", Path(tmp))
+        self.assertEqual([(x["h"], x["l"]) for x in c], [(104, 98), (99, 96)])
+
+
 if __name__ == "__main__":
     unittest.main()

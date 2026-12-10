@@ -121,7 +121,7 @@ def _load_points(day: str, symbol: str) -> list[dict[str, Any]]:
 
 
 _CHART_FALLBACK_CACHE: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
-_CHART_FALLBACK_CACHE_SECONDS = 15.0
+_CHART_FALLBACK_CACHE_SECONDS = 60.0
 
 
 def _load_dhan_intraday_points(day: str, symbol: str) -> list[dict[str, Any]]:
@@ -273,7 +273,7 @@ def _status(candidate: dict[str, Any]) -> str:
 
 
 _ORDER_FLOW_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
-_ORDER_FLOW_CACHE_SECONDS = 4.0
+_ORDER_FLOW_CACHE_SECONDS = 30.0          # depth costs an API call; the page polls every 5 s, so a short cache spent the shared budget
 
 
 def order_flow_payload(symbol: str, points: list[dict[str, Any]]) -> dict[str, Any]:
@@ -308,6 +308,12 @@ def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
     points = _load_points(day, symbol)
     candidate = _latest_candidate(symbol)
     technical = _technical(points, market)
+    if not technical.get("vwap") and _f(candidate.get("vwap")) > 0:              # no volume in the local minute file: take the scanner's VWAP
+        technical["vwap"] = round(_f(candidate.get("vwap")), 2)
+        ltp_now = _f(market.get("ltp")) or (points[-1]["ltp"] if points else 0.0)
+        technical["vwap_distance_percent"] = round((ltp_now / technical["vwap"] - 1) * 100.0, 3) if ltp_now else None
+    if not any(_f(x.get("volume")) > 0 for x in points):
+        technical["rvat_1m"] = None                                                 # unknown without volume, not 0
     order_flow = order_flow_payload(symbol, points)
     intelligence = build_why_moving(
         day=day,
@@ -369,7 +375,7 @@ def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
         "structure_total": 4,
         "structure_checks": structure_checks,
         "relative_strength_pct": round(relative_strength, 3) if relative_strength is not None else None,
-        "rvat": round(_f(candidate.get("relative_volume"), technical.get("rvat_1m")), 2),
+        "rvat": round(_f(candidate.get("relative_volume"), technical.get("rvat_1m") or 0.0), 2),
         "vwap_gap_pct": round(vwap_gap, 3),
         "futures_oi_pct": round(futures_oi, 3) if futures_oi is not None else None,
         "order_flow_score": order_flow.get("order_flow_score") if order_flow.get("ok") else None,
@@ -637,10 +643,10 @@ ul{margin:0;padding-left:18px;color:#cbd7eb;font-size:12px;line-height:1.8}.noti
    <div><div id="trTabs" style="display:flex;gap:6px;margin-bottom:6px"></div><div id="trGauge"></div><div id="trLbl" style="text-align:center;font-weight:900;font-size:17px"></div><div id="trCounts" style="display:flex;gap:6px;margin-top:8px"></div></div>
    <div><table id="trTbl" style="width:100%;border-collapse:collapse;font-size:13px"></table></div>
    <div id="trScans"></div></div><div class="sub" id="trNote"></div></div></div>
- <div class="panel" style="margin-top:10px"><div class="pt">Order Flow &amp; Market Depth <span class="sub">Live Dhan depth • read-only confirmation layer</span></div><div class="body"><div class="rows" id="orderflow"></div><div class="notice">Depth values are live exchange-book quantities. Candle delta is a direction/volume proxy, not true aggressor-tagged trade delta.</div></div></div>
+ <div class="panel" style="margin-top:10px"><div class="pt">Order Flow &amp; Market Depth <span class="sub">Live broker depth (Upstox) • read-only confirmation layer</span></div><div class="body"><div class="rows" id="orderflow"></div><div class="notice">Depth values are live exchange-book quantities. Candle delta is a direction/volume proxy, not true aggressor-tagged trade delta.</div></div></div>
  <div class="panel" style="margin-top:10px"><div class="pt">APlus Multi-Factor Confirmation <span class="sub">Structure + relative strength + RVAT + VWAP + futures/OI + order flow</span></div><div class="body"><div class="rows" id="confirmation"></div></div></div>
  <div class="panel" style="margin-top:10px"><div class="pt">Why this stock is moving • local read-only evidence</div><div class="body"><div id="intelligence"></div><div class="notice">Possible drivers are evidence-based context, not confirmed causality or a trading recommendation.</div></div></div>
-<div class="panel" style="margin-top:10px"><div class="pt">F&amp;O Option Chain <span class="sub">Read-only • cached to respect Dhan API limits</span></div><div class="body"><div class="rows" id="chainSummary"></div><div id="chain" style="margin-top:10px;overflow:auto"><div class="sub">Click “Load Option Chain” to fetch the selected expiry.</div></div></div></div>
+<div class="panel" style="margin-top:10px"><div class="pt">F&amp;O Option Chain <span class="sub">Read-only • cached to respect API limits</span></div><div class="body"><div class="rows" id="chainSummary"></div><div id="chain" style="margin-top:10px;overflow:auto"><div class="sub">Click “Load Option Chain” to fetch the selected expiry.</div></div></div></div>
 <div class="grid">
 <div class="panel"><div class="pt">APlus Scanner Context</div><div class="body"><div id="candidate"></div></div></div>
 <div class="panel"><div class="pt">Why this stock is interesting</div><div class="body"><ul id="signals"></ul><div class="notice">This screen is diagnostic/read-only. It is intentionally isolated from APlus automated entry, risk, safety-gate and order-execution code.</div></div></div>
@@ -682,7 +688,8 @@ function drawLv(sym){
   }).catch(function(){})}
 function render(d){
   (function(){var sym=(d.market&&d.market.symbol)||(d.symbol||"");if(!sym){q("#why").innerHTML="";return}
-   q("#chartlink").href="/stock-chart?symbol="+encodeURIComponent(sym);drawLv(sym);
+   q("#chartlink").href="/stock-chart?symbol="+encodeURIComponent(sym);
+   if(!slowDue(sym,"why"))return;drawLv(sym);
    fetch("/api/why-moving?symbol="+encodeURIComponent(sym)+"&ts="+Date.now()).then(function(r){return r.json()}).then(function(w){
     if(!w.ok){q("#why").innerHTML="<div class='sub'>"+esc(w.error||"not available")+"</div>";return}
     var icon={market:"&#127757;",sector:"&#127981;",group:"&#128279;",announcement:"&#128226;",news:"&#128240;",gap:"&#8597;",level:"&#128205;",volume:"&#128202;",vwap:"&#12336;",flow:"&#9878;",trend:"&#128200;"};
@@ -711,8 +718,8 @@ function render(d){
     card("EMA50 (1m)",n(t.ema50_1m).toFixed(2)),card("RSI14 (1m)",n(t.rsi14_1m).toFixed(1)),
     card("5m Move",pct(t.move_5m_pct)),card("10m Move",pct(t.move_10m_pct)),
     card("15m Move",pct(t.move_15m_pct)),card("30m Move",pct(t.move_30m_pct)),
-    card("VWAP",n(t.vwap).toFixed(2)),card("VWAP Gap",pct(t.vwap_distance_percent)),
-    card("RVAT (1m)",n(t.rvat_1m).toFixed(2)+"x")
+    card("VWAP",t.vwap?n(t.vwap).toFixed(2):"-"),card("VWAP Gap",t.vwap?pct(t.vwap_distance_percent):"-"),
+    card("RVAT (1m)",t.rvat_1m==null?"-":n(t.rvat_1m).toFixed(2)+"x")
   ].join("");
   const cf=d.confirmation||{};
   const checks=cf.structure_checks||{};
@@ -763,9 +770,10 @@ async function load(){
   const day=q("#day").value;
   const r=await fetch("/api/stock-analysis?symbol="+encodeURIComponent(sym)+"&day="+encodeURIComponent(day)+"&ts="+Date.now());
   render(await r.json());
-  loadTrend();
-  loadCatalyst();
+  if(slowDue(sym,"side")){loadTrend();loadCatalyst();}
 }
+var SLOW={};
+function slowDue(sym,key){var k=key+":"+sym,t=Date.now();if(SLOW[k]&&t-SLOW[k]<60000)return false;SLOW[k]=t;return true}   // heavy panels: once a minute (they were refetched every 5 s and spent the shared API budget)
 var TRD=null,TRF="5M";
 function trGauge(score){var a=Math.max(-1,Math.min(1,score))*90,cx=110,cy=100,r=84,segs=24,h="";
  for(var i=0;i<segs;i++){var t=i/(segs-1),ang=Math.PI*(1-i/segs),a2=Math.PI*(1-(i+0.7)/segs),col="hsl("+Math.round(t*165)+",60%,50%)";
