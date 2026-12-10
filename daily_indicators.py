@@ -140,6 +140,16 @@ def load_indicators(path: Path = OUT) -> dict[str, Any]:
         return {}
 
 
+MARKET_CLOSED_AT = (15, 35)      # after this the day's daily candle is complete (the job runs at 17:30 for the next session)
+
+
+def completed_day(candle_day: date, now: datetime | None = None) -> bool:
+    """A daily candle counts only once its day is over: any earlier day, or today after the close. Until 10 Dec 2026 this dropped today's candle even when
+    the job ran after the close, so PDH / PDL / last close were one session stale for the whole next day."""
+    now = now or datetime.now()
+    return candle_day < now.date() or (candle_day == now.date() and (now.hour, now.minute) >= MARKET_CLOSED_AT)
+
+
 def _fetch_and_write_upstox(universe: dict) -> int:
     from core.upstox_client import UpstoxClient
 
@@ -157,7 +167,7 @@ def _fetch_and_write_upstox(universe: dict) -> int:
                 time.sleep(1.5 * (attempt + 1))
         if not d or len(d["timestamp"]) < 30:
             continue
-        keep = [i for i, t in enumerate(d["timestamp"]) if datetime.fromtimestamp(t).date() < today]     # completed days only
+        keep = [i for i, t in enumerate(d["timestamp"]) if completed_day(datetime.fromtimestamp(t).date())]     # completed days only
         pick = lambda key: [d[key][i] for i in keep]                                                     # noqa: E731
         result[symbol] = compute_indicators(pick("high"), pick("low"), pick("close"), pick("volume"))
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -202,7 +212,7 @@ def fetch_and_write() -> int:
         stamps = d.get("timestamp") or []
         if len(stamps) < 30:
             continue
-        keep = [i for i, t in enumerate(stamps) if datetime.fromtimestamp(t).date() < today]     # completed days only
+        keep = [i for i, t in enumerate(stamps) if completed_day(datetime.fromtimestamp(t).date())]     # completed days only
         pick = lambda key: [d[key][i] for i in keep]                                             # noqa: E731
         result[symbol] = compute_indicators(pick("high"), pick("low"), pick("close"), pick("volume"))
     OUT.parent.mkdir(parents=True, exist_ok=True)

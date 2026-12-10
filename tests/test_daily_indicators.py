@@ -97,5 +97,17 @@ class OpenedBeyondPreviousDayTests(unittest.TestCase):
         self.assertNotIn("vol_x_prev", di.compute_indicators(h[:10], l[:10], c[:10], vol[:10]))
 
 
+
+
+class CompletedDayTests(unittest.TestCase):
+    def test_todays_candle_counts_only_after_the_close(self):
+        from datetime import date, datetime
+
+        today = date(2026, 12, 9)
+        self.assertTrue(di.completed_day(date(2026, 12, 8), datetime(2026, 12, 9, 10, 0)))
+        self.assertFalse(di.completed_day(today, datetime(2026, 12, 9, 15, 0)))      # market still open
+        self.assertTrue(di.completed_day(today, datetime(2026, 12, 9, 17, 30)))      # the nightly run keeps the finished day
+
+
 if __name__ == "__main__":
     unittest.main()
