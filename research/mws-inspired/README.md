@@ -21,7 +21,7 @@ Outputs: `normalized_option_chain.csv`, `normalized_option_chain.jsonl`, and `ma
 Run focused tests:
 
 ```powershell
-python -m unittest tests.test_mws_option_chain_adapter -v
+python -m unittest discover -s tests -p "test_mws_option_chain_adapter.py" -v
 ```
 
 Ten focused tests passed in an isolated local test harness. The full Windows repository test run and execution against your local snapshot dataset have not yet been performed. The adapter does not yet implement stale-snapshot joins, market-context features, replay, GEX integration, or option P&L.
