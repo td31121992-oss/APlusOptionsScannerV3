@@ -1,6 +1,31 @@
 # APlus MWS-Inspired Research Integration
 
-Status: proposal / research-only specification  
+Status: Phase 1 implemented as an isolated offline adapter; Phases 2–6 remain planned.  
+Target branch: `research/mws-inspired-adapters-2026-12`  
+Baseline: `master`  
+Related work: combined GEX / delta-gamma-flip / 3-minute shadow suite in PR #32  
+Deployment: isolated shadow research only
+
+## Phase 1 implementation
+
+Implemented `mws_option_chain_adapter.py` and `tests/test_mws_option_chain_adapter.py`. The adapter reads existing APlus Options Intelligence `option_chain_rows.csv` files and joins each option contract by exact option security ID against the Dhan detailed instrument master. It verifies underlying, underlying security ID, expiry, strike and CE/PE type; requires timezone-aware capture timestamps; converts timestamps to UTC; gets lot size and tick size from the instrument master; flags missing Greeks and invalid bid/ask; hashes inputs; and writes separate research artifacts. It does not create a broker connection or import trading code.
+
+Run from the repository root (confirm the instrument-master path against your local config first):
+
+```powershell
+python .\\research\\mws-inspired\\mws_option_chain_adapter.py --input-root .\\data\\options_intelligence --instrument-master .\\data\\cache\\api-scrip-master-detailed.csv --output-dir .\\data\\mws_inspired_shadow\\normalized_option_chain
+```
+
+Outputs: `normalized_option_chain.csv`, `normalized_option_chain.jsonl`, and `manifest.json` under the separate output directory. Source snapshots and paper-trade files are not modified. The output directory must be outside the source input tree.
+
+Run focused tests:
+
+```powershell
+python -m unittest tests.test_mws_option_chain_adapter -v
+```
+
+Ten focused tests passed in an isolated local test harness. The full Windows repository test run and execution against your local snapshot dataset have not yet been performed. The adapter does not yet implement stale-snapshot joins, market-context features, replay, GEX integration, or option P&L.
+
 Target branch: `research/mws-inspired-adapters-2026-12`  
 Baseline: `master`  
 Related work: combined GEX / delta-gamma-flip / 3-minute shadow suite in PR #32  
