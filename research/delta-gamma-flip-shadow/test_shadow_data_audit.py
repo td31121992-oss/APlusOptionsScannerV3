@@ -119,6 +119,8 @@ class ShadowDataAuditTests(unittest.TestCase):
         self.assertEqual(result["timestamp_alignment"]["aligned_trade_rows"], 1)
         self.assertEqual(result["timestamp_alignment"]["timestamp_sources"],
                          {"trade_id_encoded_time": 1})
+        self.assertFalse(result["timestamp_alignment"]["all_timestamps_explicit"])
+        self.assertFalse(result["ready_for_strategy_replay"])
 
     def test_missing_timestamp_does_not_mark_ready(self):
         rows = [{"paper_trade_id": "PT-1", "symbol": "HAL", "status": "CLOSED"}]
