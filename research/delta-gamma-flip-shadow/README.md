@@ -11,32 +11,50 @@ This folder contains a Black-Scholes Greek calculator, a research-only gamma-exp
 - A dealer gamma-flip estimate requires signed dealer positioning. Open interest does **not** identify whether dealers are long or short each option.
 - The calculator returns UNAVAILABLE unless each contract supplies an explicit dealer_position_sign (+1 long / -1 short). It does not infer dealer inventory.
 - The exposure is an assumption-dependent proxy, not a verified exchange metric or a standalone trade signal.
-- Runtime files are ignored by Git via `.gitignore` (`data/` and logs). They can exist in the local project even though the GitHub source tree does not contain them.
+- Runtime files are ignored by Git via .gitignore (data/ and logs). They can exist in the local project even though the GitHub source tree does not contain them.
 
 ## Read-only data preflight
 
-Run this from the research folder against the local project checkout:
+Run this from the repository root:
 
-~~~sh
-python shadow_data_audit.py --root "C:/Users/Aplus/Desktop/APlusOptionsScannerV3"
+~~~powershell
+.\.venv\Scripts\python.exe .\research\delta-gamma-flip-shadow\shadow_data_audit.py --root .
 ~~~
 
-The script inventories paper-trade CSV/JSON ledgers, checks blank/duplicate trade IDs, compares the paper_trade_history CSV and JSON ID sets/counts when both are present, and reports available option-chain snapshot dates/symbols. It does not change source data. An optional report can be written with `--output <path>`.
+The audit:
+1. Inventories paper-trade CSV/JSON ledgers and checks blank/duplicate IDs.
+2. Compares paper_trade_history.csv with paper_trade_history.json only when they are in the **same directory**. Archived audit folders are checked internally and never compared with the current ledger.
+3. Reconciles recognizable dashboard/history exports (for example dashboard_trade_history.csv or trade_history_export.csv) against the current authoritative history ledger. If none is found, it reports NOT_FOUND and replay readiness remains false.
+4. Reports option-chain snapshot coverage by date and symbol.
+5. Aligns every current-history trade to the nearest same-symbol snapshot at or before its timestamp. Future snapshots are never used. The default maximum snapshot age is 180 seconds; change it only with a justified interval using --max-snapshot-age-seconds.
+6. Reads recognized trade timestamp fields first. If absent, it can parse timestamp and symbol from IDs shaped like PT-YYYYMMDD-HHMMSS-SYMBOL-HASH. Naive timestamps and ID-encoded times are interpreted as Asia/Kolkata local time.
 
-Expected local sources include `data/reports/paper_trade_history.csv`, `data/reports/paper_trade_history.json`, `data/reports/paper_trades.csv`, `data/reports/paper_trades_latest.json`, `data/options_intelligence/YYYY-MM-DD/option_chain_snapshots.jsonl`, and `data/signal_snapshots/`. The audit also searches for the journal JSON by filename. It deliberately reports missing data instead of inventing rows or outcomes.
+An optional report can be written with --output data/reports/aplus_shadow_preflight.json. The audit never edits source ledgers or dashboard exports.
 
-A clean preflight is necessary but **not sufficient** for strategy replay: the complete ledger must still be reconciled against dashboard/history evidence, and snapshot timestamps must be aligned with each trade's decision/entry time.
+A green readiness flag requires a clean current history CSV/JSON pair, a matching dashboard/history export, and timestamp-aligned snapshots for every current-history row. This is a data-coverage gate only, not a profitability backtest or proof of dealer positioning.
+
+## Expected local sources
+
+- data/reports/paper_trade_history.csv
+- data/reports/paper_trade_history.json
+- A dashboard/history export such as dashboard_trade_history.csv or trade_history_export.csv
+- data/reports/paper_trades.csv
+- data/reports/paper_trades_latest.json
+- data/options_intelligence/YYYY-MM-DD/option_chain_snapshots.jsonl
+- data/signal_snapshots/
 
 ## Validation plan
 
-1. Run the isolated unit tests in a Python 3.12 environment.
-2. Audit local historical option-chain snapshots and the complete paper-trade ledger for timestamp-aligned data.
-3. If signed dealer-position data is unavailable, evaluate model Greeks, option premium response, underlying movement and time-to-expiry as separate features.
-4. Replay the full reconciled ledger and report sample size, blocked winners, avoided losers, net P&L after costs, and results by symbol/expiry/time.
-5. Keep this shadow-only unless out-of-sample evidence supports a change.
+1. Run the isolated unit tests in the project Python environment.
+2. Run the local data preflight.
+3. Confirm complete current-day ledger IDs/counts against dashboard/history.
+4. Confirm option-chain snapshots cover decision/entry timestamps under the configured age rule.
+5. Replay the same complete symbol/date sample for baseline and shadow variants.
+6. Report sample size, missing-data rate, false breaks, missed winners, MFE/MAE, and option-premium outcomes separately.
+7. Do not enable ENFORCE or change live logic based on this research branch alone.
 
 ## Running tests
 
-~~~sh
-python -m unittest -v test_delta_gamma_flip_shadow.py test_shadow_data_audit.py
+~~~powershell
+.\.venv\Scripts\python.exe -m unittest -v research\delta-gamma-flip-shadow\test_delta_gamma_flip_shadow.py research\delta-gamma-flip-shadow\test_shadow_data_audit.py
 ~~~
