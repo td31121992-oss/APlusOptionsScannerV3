@@ -174,6 +174,7 @@ def snapshot_index(paths):
 
 def align(rows, index, max_age):
     aligned, no_time, no_symbol, no_prior = 0, 0, 0, 0
+    id_time_fallbacks = 0
     time_sources, symbol_sources, examples = Counter(), Counter(), []
     for row in rows:
         stamp, symbol, sources, trade_id = trade_keys(row)
@@ -186,6 +187,8 @@ def align(rows, index, max_age):
         else:
             time_sources[sources[0]] += 1
             symbol_sources[sources[1]] += 1
+            if sources[0] == "trade_id_encoded_time":
+                id_time_fallbacks += 1
             values = index.get(symbol, [])
             pos = bisect_right(values, stamp) - 1
             age = (stamp - values[pos]).total_seconds() if pos >= 0 else None
@@ -203,6 +206,9 @@ def align(rows, index, max_age):
             "max_snapshot_age_seconds": max_age,
             "rule": "same symbol; nearest snapshot at or before trade timestamp; future snapshots are excluded",
             "timestamp_sources": dict(time_sources), "symbol_sources": dict(symbol_sources),
+            "explicit_timestamp_rows": sum(v for k, v in time_sources.items() if k != "trade_id_encoded_time"),
+            "id_timestamp_fallback_rows": id_time_fallbacks,
+            "all_timestamps_explicit": total > 0 and no_time == 0 and id_time_fallbacks == 0,
             "missing_trade_timestamp_rows": no_time, "missing_symbol_rows": no_symbol,
             "without_qualifying_prior_snapshot_rows": no_prior, "unmatched_examples": examples}
 
@@ -257,7 +263,8 @@ def audit(root: Path, max_snapshot_age_seconds=180):
     canonical_path = str(current_csv if str(current_csv) in rows_by_path else current_json)
     current_rows = rows_by_path.get(canonical_path, [])
     alignment = align(current_rows, index, max_snapshot_age_seconds)
-    ready = ledger_ok and dashboard_ok and alignment["status"] == "ALIGNED" and snapshot_count > 0 and not snapshot_errors
+    ready = (ledger_ok and dashboard_ok and alignment["status"] == "ALIGNED"
+             and alignment["all_timestamps_explicit"] and snapshot_count > 0 and not snapshot_errors)
 
     return {
         "root": str(root),
@@ -289,7 +296,7 @@ def audit(root: Path, max_snapshot_age_seconds=180):
             "Current paper_trade_history.csv and .json must match by ID set and row count.",
             "A recognizable dashboard/history export must be present and match the current ledger before replay readiness is true.",
             "Every current-history trade must have a same-symbol snapshot at or before its timestamp, no more than the configured age.",
-            "Recognized timestamp fields are preferred; PT-YYYYMMDD-HHMMSS-SYMBOL-HASH IDs provide a fallback timestamp and symbol.",
+            "Recognized timestamp fields are required for replay readiness; PT-YYYYMMDD-HHMMSS-SYMBOL-HASH IDs provide diagnostic fallback time/symbol only.",
             "Naive timestamps and ID-encoded times are interpreted as Asia/Kolkata local time.",
             "Option-chain OI alone does not establish dealer positioning or dealer gamma sign."
         ]}
