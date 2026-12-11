@@ -27,7 +27,7 @@ The audit:
 3. Reconciles recognizable dashboard/history exports (for example dashboard_trade_history.csv or trade_history_export.csv) against the current authoritative history ledger. If none is found, it reports NOT_FOUND and replay readiness remains false.
 4. Reports option-chain snapshot coverage by date and symbol.
 5. Aligns every current-history trade to the nearest same-symbol snapshot at or before its timestamp. Future snapshots are never used. The default maximum snapshot age is 180 seconds; change it only with a justified interval using --max-snapshot-age-seconds.
-6. Reads recognized trade timestamp fields first. If absent, it can parse timestamp and symbol from IDs shaped like PT-YYYYMMDD-HHMMSS-SYMBOL-HASH. Naive timestamps and ID-encoded times are interpreted as Asia/Kolkata local time.
+6. Reads recognized trade timestamp fields first. If absent, it reports timestamp and symbol parsed from IDs shaped like PT-YYYYMMDD-HHMMSS-SYMBOL-HASH as diagnostic fallbacks. ID-derived times do not qualify for replay readiness until an explicit trade timestamp field is available. Naive timestamps are interpreted as Asia/Kolkata local time.
 
 An optional report can be written with --output data/reports/aplus_shadow_preflight.json. The audit never edits source ledgers or dashboard exports.
 
