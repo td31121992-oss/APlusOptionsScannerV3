@@ -32,7 +32,7 @@ From the repository root:
 .\run_aplus_combined_shadow_preflight.bat
 ~~~
 
-The data audit compares current history CSV/JSON only within their own folder; archived audit folders are validated independently. It requires a recognizable dashboard/history export to match the current ledger before replay readiness can be true. Every current-history trade must have a same-symbol snapshot at or before its timestamp, no more than 180 seconds old by default. The maximum age is configurable with --max-snapshot-age-seconds.
+The data audit compares current history CSV/JSON only within their own folder; archived audit folders are validated independently. It requires a recognizable dashboard/history export to match the current ledger before replay readiness can be true. Every current-history trade must have a same-symbol snapshot at or before its timestamp, no more than 180 seconds old by default. Explicit trade timestamp fields are required for readiness; timestamps parsed from trade IDs are diagnostic only. The maximum snapshot age is configurable with --max-snapshot-age-seconds.
 
 A green preflight means only that coded data-integrity and timestamp-coverage checks passed. It does not prove profitability, dealer positioning, or net option P&L.
 
