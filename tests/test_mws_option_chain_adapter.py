@@ -1,9 +1,13 @@
 import csv
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
-from research.mws_inspired.mws_option_chain_adapter import (
+RESEARCH_DIR = Path(__file__).resolve().parents[1] / "research" / "mws-inspired"
+sys.path.insert(0, str(RESEARCH_DIR))
+
+from mws_option_chain_adapter import (
     AdapterError,
     load_instrument_master,
     normalize_row,
