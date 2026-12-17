@@ -733,6 +733,11 @@ class PaperTradeJournal:
 
             self._record_stop_shadows(trade, entry, high, price, when, protected_stop)
 
+            peak_drop_floor = self._peak_drop_floor(entry, high)         # 0.0 unless APLUS_PEAK_DROP_MODE=ENFORCE; applied after the shadows are recorded so they stay a clean comparison
+            if peak_drop_floor > protected_stop:
+                protected_stop = peak_drop_floor
+                trade["peak_drop_stop"] = round(peak_drop_floor, 4)
+
             manual_stop = self._number(trade.get("manual_stop"))
             manual_active = manual_stop > 0 and manual_stop > protected_stop            # tighten only: never loosens a stop
             if manual_active:
@@ -1230,6 +1235,28 @@ class PaperTradeJournal:
     def _confirm5_mode() -> str:
         mode = str(os.getenv("APLUS_CONFIRM5_EXIT_MODE", "SHADOW")).strip().upper()
         return mode if mode in {"OFF", "SHADOW", "ENFORCE"} else "SHADOW"
+
+    @staticmethod
+    def _peak_drop_mode() -> str:
+        """APLUS_PEAK_DROP_MODE: SHADOW (default: the peak8_a20 shadow keeps recording, real exits unchanged) or ENFORCE (it becomes a real exit)."""
+        mode = str(os.getenv("APLUS_PEAK_DROP_MODE", "SHADOW")).strip().upper()
+        return mode if mode in {"SHADOW", "ENFORCE"} else "SHADOW"
+
+    @classmethod
+    def _peak_drop_floor(cls, entry: float, high: float) -> float:
+        """Real peak-drop exit (the peak8_a20 rule, 45 days of live shadow: +Rs 57,812 gross over the real exits): once the option has been up
+        APLUS_PEAK_DROP_ACTIVATE (default 20%) from entry, leave when it falls APLUS_PEAK_DROP_PCT (default 8%) below its highest price.
+        It only ever raises the stop. Returns 0.0 when not enforced or not yet active."""
+        if cls._peak_drop_mode() != "ENFORCE" or entry <= 0 or high <= 0:
+            return 0.0
+        try:
+            dd = float(os.getenv("APLUS_PEAK_DROP_PCT", "0.08"))
+            act = float(os.getenv("APLUS_PEAK_DROP_ACTIVATE", "0.20"))
+        except ValueError:
+            return 0.0
+        if not (0.0 < dd < 0.5) or act <= 0 or high < entry * (1.0 + act):
+            return 0.0
+        return high * (1.0 - dd)
 
     @staticmethod
     def _profit_lock_mode() -> str:

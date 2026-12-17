@@ -358,8 +358,6 @@ class ShadowClient(_WrapsDhan):
 
 def build_client(config: Any) -> Any:
     """DhanClient (default), or the Upstox-first hybrid, or the Dhan client with the Upstox shadow comparison."""
-    from core.dhan_client import DhanClient
-
     mode = provider()
     if mode == "UPSTOX" and not dhan_fallback_enabled():
         from core.upstox_client import UpstoxClient
@@ -369,6 +367,8 @@ def build_client(config: Any) -> Any:
             raise RuntimeError("APLUS_DATA_PROVIDER=UPSTOX (Dhan plan expired) but UPSTOX_ANALYTICS_TOKEN is not set")
         logger.info("Market data provider: UPSTOX only (no Dhan)")
         return UpstoxOnlyClient(up)
+    from core.dhan_client import DhanClient                  # imported only when Dhan is used: the dashboard runs on a Python without the dhanhq library
+
     dhan = DhanClient(config.dhan)
     if mode == "UPSTOX":
         from core.upstox_client import UpstoxClient
