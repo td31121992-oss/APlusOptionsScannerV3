@@ -53,7 +53,7 @@ TARGET_SHADOWS = {"cash10": 0.10, "cash15": 0.15, "cash20": 0.20, "cash40": 0.40
 SHADOW_TAG_PREFIXES = ("sec_", "kl_", "ms_", "nt_", "mtf_", "gk_", "tr_", "smc_", "chop_", "cat_", "oc_", "bu_", "sk_", "gs_", "pv_", "nf_", "fp_", "mb_", "pt_", "sp_", "settle_", "tk_", "orb_", "q_", "mf_", "cn_", "td_", "px_", "bs_", "bp_", "wk_", "cg_", "ev_", "evg_", "nd_", "po_", "rx_", "rs_", "iv_", "fl_", "ml_", "em_", "co_", "bb_", "dl_", "am_", "gw_", "cs_", "mv_", "rgs_", "sf_")      # copied from the candidate onto the trade record as they are
 STOCK_BURST_SHADOWS = {"sbg40": ("giveback", 0.4), "sbg60": ("giveback", 0.6), "sstall10": ("stall", 10.0),
                        "moverover": ("over", 0.5)}
-STOCK_STRUCTURE_SHADOWS = {"skorb": "sk_orb_level", "sksw": "sk_sw_level", "skvwap": "sk_vwap_level"}      # stock trades beyond its opening-range / 30-min swing level / VWAP (see stock_stops.py)
+STOCK_STRUCTURE_SHADOWS = {"skorb": "sk_orb_level", "sksw": "sk_sw_level", "skvwap": "sk_vwap_level", "ustop": "underlying_stop"}      # ustop (added 18 Dec 2026): stock beyond the stop price planned at entry; the real exit waits for the option stop, median 8 min later (17 Dec study) - forward evidence only. Stock trades beyond its opening-range / 30-min swing level / VWAP (see stock_stops.py)
 STRUCTURE_ARM_RS = {"skvwap": 2000.0}      # skvwap only counts once the option has shown this much profit (Rs); month study of 173 trades: VWAP break after a Rs 2,000+ peak
 SECTOR_FADE_PCT = 0.4         # 'secfade' shadow: the sector index gave back this much from its best level since our entry ...
 SECTOR_SHADOWS = ("secfade",)  # ... while the stock is below our entry price (see sector_tape.py)
@@ -368,6 +368,9 @@ class PaperTradeJournal:
             f"PT-{when.strftime('%Y%m%d-%H%M%S')}-"
             f"{symbol}-{uuid.uuid4().hex[:6].upper()}"
         )
+        signal_time = next((candidate.get(k) for k in ("signal_time", "signal_at", "signal_minute", "entry_minute") if candidate.get(k) not in (None, "")), when.isoformat())
+        volume_key = next((k for k in ("signal_volume_multiple", "volume_multiple", "kl_vol_x", "event_rvol", "td_volx", "nd_vol_x", "mv_pre_vol_x") if self._number(candidate.get(k)) is not None), "")
+        volume_value = self._number(candidate.get(volume_key)) if volume_key else None
         option = self._mapping(plan.get("option_contract"))
         underlying = self._mapping(plan.get("underlying"))
         safety = self._mapping(plan.get("safety_gate"))
@@ -375,6 +378,12 @@ class PaperTradeJournal:
         record = {
             "paper_trade_id": trade_id,
             "generated_at": when.isoformat(),
+            # Shadow-only signal context: preserved for forward P&L slicing;
+            # never consumed by the live entry or sizing path.
+            "shadow_signal_time": str(signal_time),
+            "shadow_signal_volume": self._number(candidate.get("signal_volume", candidate.get("volume_delta"))),
+            "shadow_signal_volume_multiple": volume_value,
+            "shadow_signal_volume_source": volume_key,
             "symbol": symbol,
             "direction": direction,
             "stage": str(plan.get("stage") or candidate.get("stage") or ""),
@@ -888,6 +897,9 @@ class PaperTradeJournal:
                     continue
             key = f"shadow_{name}_breaches"
             if breached(price, level, str(trade.get("option_type") or "")):
+                if name == "ustop" and not trade.get("ustop_first_cross_at"):
+                    trade["ustop_first_cross_at"] = when.isoformat()           # first time the stock touched its planned stop
+                    trade["ustop_first_cross_option"] = round(opt_now, 4)
                 trade[key] = int(trade.get(key) or 0) + 1
                 if trade[key] >= 2:
                     trade[f"shadow_{name}_exit_at"] = when.isoformat()          # what the rule WOULD have done; trade untouched

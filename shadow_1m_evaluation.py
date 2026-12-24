@@ -92,6 +92,45 @@ def evaluate_rows(rows: Iterable[Mapping[str, Any]], day: str) -> dict[str, Any]
         min_volume_multiple=1.30,
         require_complete_volume_window=True,
     )
+    # Independent early-entry cohort: first bar at 0.5–1.0% from the session
+    # open with >1.5x the median of the preceding three observed bars.
+    # Its entry is that bar's close; outcomes use the same next-12-bar window.
+    early_candidates: list[dict[str, Any]] = []
+    for symbol, bars in symbols.items():
+        base = bars["open"][0]
+        if base <= 0:
+            continue
+        for i in range(3, len(bars["minute"])):
+            move = (bars["close"][i] / base - 1) * 100
+            distance = abs(move)
+            prior = bars["volume"][i - 3:i]
+            if not 0.5 <= distance <= 1.0 or len(prior) != 3 or min(prior) <= 0:
+                continue
+            median_volume = sorted(prior)[1]
+            multiple = bars["volume"][i] / median_volume if median_volume else 0
+            if multiple <= 1.5:
+                continue
+            early_candidates.append({"symbol": symbol, "side": "BULLISH" if move > 0 else "BEARISH",
+                                     "minute": bars["minute"][i], "move_from_open_pct": move,
+                                     "volume_multiple": multiple, "close": bars["close"][i], "_index": i})
+            break
+    early_labels = []
+    early_ineligible = 0
+    for candidate in early_candidates:
+        bars = symbols[candidate["symbol"]]
+        i = candidate.pop("_index")
+        future_minutes = bars["minute"][i + 1:i + 13]
+        if len(future_minutes) != 12 or future_minutes != list(range(candidate["minute"] + 1, candidate["minute"] + 13)):
+            early_ineligible += 1
+            continue
+        highs, lows = bars["high"][i + 1:i + 13], bars["low"][i + 1:i + 13]
+        entry = candidate["close"]
+        if candidate["side"] == "BULLISH":
+            best, worst = (max(highs) / entry - 1) * 100, (min(lows) / entry - 1) * 100
+        else:
+            best, worst = (1 - min(lows) / entry) * 100, (1 - max(highs) / entry) * 100
+        early_labels.append({**candidate, "forward_best_pct": best, "forward_worst_pct": worst,
+                             "hit_1pct": best >= 1.0, "drawdown_1pct": worst <= -1.0})
     outcomes: list[dict[str, Any]] = []
     outcome_ineligible = 0
     for candidate in candidates:
@@ -139,6 +178,9 @@ def evaluate_rows(rows: Iterable[Mapping[str, Any]], day: str) -> dict[str, Any]
             "confirmed": len(confirmed),
             "not_confirmed_within_window": len(outcomes) - len(confirmed),
             "confirmed_with_full_12_bar_outcome": len(full),
+            "early_trigger_candidates": len(early_candidates),
+            "early_trigger_outcome_ineligible": early_ineligible,
+            "early_trigger_eligible": len(early_labels),
         },
         "summary": {
             "confirmation_rate_pct": round(len(confirmed) / len(outcomes) * 100, 3) if outcomes else None,
@@ -148,6 +190,15 @@ def evaluate_rows(rows: Iterable[Mapping[str, Any]], day: str) -> dict[str, Any]
             "count_worst_at_or_below_minus_1pct": sum(value <= -1.0 for value in worst),
             "bullish_confirmed": sum(row["side"] == "BULLISH" for row in confirmed),
             "bearish_confirmed": sum(row["side"] == "BEARISH" for row in confirmed),
+        },
+        "early_trigger_comparison": {
+            "definition": "first close 0.5–1.0% from session open with current volume >1.5x median of prior three bars; enter at signal-bar close; measure next 12 bars",
+            "eligible": len(early_labels),
+            "hit_rate_pct": round(sum(x["hit_1pct"] for x in early_labels) / len(early_labels) * 100, 3) if early_labels else None,
+            "drawdown_1pct_rate_pct": round(sum(x["drawdown_1pct"] for x in early_labels) / len(early_labels) * 100, 3) if early_labels else None,
+            "median_directional_best_pct": _median([x["forward_best_pct"] for x in early_labels]),
+            "median_directional_worst_pct": _median([x["forward_worst_pct"] for x in early_labels]),
+            "labels": early_labels,
         },
         "candidate_labels": outcomes,
         "limitations": [

@@ -1,4 +1,4 @@
-"""Option-contract tick recorder for the contracts we hold (DATA ONLY: never touches the scanner or any trade).
+"""Option-contract tick recorder for held trades and bounded blocked-signal shadows (DATA ONLY).
 
 The tick recorder streams the 213 stocks. The option contract a paper trade actually holds was only seen once a second at best (the fast monitor) or once a minute (the quote tape), so its real
 path, spread and queue are lost between marks. This opens its own Dhan live-feed connection and, whenever the paper journal has an OPEN trade, subscribes that option contract in Full mode and
@@ -8,7 +8,7 @@ writes every packet:
     data/option_ticks/health.json                                      packets, contracts followed, restarts, last error (every 30 s)
 
     tq     quantity traded since the previous packet     side   B / S as in tick_recorder.py (buyer / seller initiated)     spread_pct   (ask - bid) / ask, %
-The journal is read every 2 seconds, so a contract is subscribed within about 2-3 seconds of the entry and stays subscribed until the end of the day. It reconnects if the feed goes quiet for
+The journal and blocked-option shadow watch list are read every 2 seconds, so a contract is subscribed within about 2-3 seconds of being recorded and stays subscribed until the end of the day. It reconnects if the feed goes quiet for
 a minute while a contract is followed. Runs 09:14-15:32 IST on trading days (scheduled task APlus_Option_Tick_Recorder).
 
     python option_tick_recorder.py                run until 15:32
@@ -46,7 +46,7 @@ def _f(v: Any) -> float:
 
 
 def open_contracts(journal_path: Path, day: str) -> dict[str, dict[str, str]]:
-    """option_security_id -> {symbol, option_type, strike} for today's OPEN paper trades."""
+    """Return held option contracts plus selected, research-only blocked-signal watches."""
     try:
         trades = json.loads(journal_path.read_text(encoding="utf-8")).get("trades") or []
     except (OSError, ValueError):
@@ -56,6 +56,21 @@ def open_contracts(journal_path: Path, day: str) -> dict[str, dict[str, str]]:
         sid = str(t.get("option_security_id") or "").strip()
         if sid and str(t.get("status") or "").upper() == "OPEN" and str(t.get("entry_time") or "").startswith(day):
             out[sid] = {"symbol": str(t.get("symbol") or "UNKNOWN"), "option_type": str(t.get("option_type") or ""), "strike": str(t.get("strike") or "")}
+    # The scanner writes these after a gate blocks a stock. They are read-only
+    # shadow observations and never appear in the paper-trade journal.
+    shadow_path = Path(journal_path).parent.parent / "blocked_option_shadow" / day / "entries.json"
+    try:
+        shadows = json.loads(shadow_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        shadows = []
+    for item in shadows if isinstance(shadows, list) else []:
+        if str(item.get("status") or "") != "SELECTED":
+            continue
+        sid = str(item.get("option_security_id") or "").strip()
+        if sid:
+            out[sid] = {"symbol": str(item.get("symbol") or "UNKNOWN"),
+                        "option_type": str(item.get("option_type") or ""),
+                        "strike": str(item.get("strike") or ""), "source": "BLOCKED_SHADOW"}
     return out
 
 

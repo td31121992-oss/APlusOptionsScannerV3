@@ -764,6 +764,27 @@ class OpeningMomentumScanner:
         except Exception:      # noqa: BLE001 - a recorder must never affect trading
             pass
 
+        # SHADOW ONLY: select an option for the first candidates held back by
+        # stock gates. A single bounded worker keeps this extra chain fetch off
+        # the scan path; selected contracts are then watched by option_tick_recorder.
+        try:
+            blocked_shadow = [
+                c for c in entry_ready
+                if str(c.paper_trade_status or "").startswith("A_PLUS_WAIT_")
+                or str(c.paper_trade_status or "") == "V2_STOCK_SELECTION_BLOCKED"
+            ]
+            self._queue_blocked_option_watches(blocked_shadow, current_time)
+        except Exception as exc:      # noqa: BLE001 - shadow capture never affects a live scan
+            logger.debug("Blocked-option shadow queue skipped: %s: %s", type(exc).__name__, exc)
+        try:
+            import breakout_pullback_shadow
+            _data_dir = Path(self.config.paths.data_dir)
+            _stocks = breakout_pullback_shadow.load_live(_data_dir, current_time)
+            _signals = breakout_pullback_shadow.detect_from_stocks(_stocks, day=current_time.date().isoformat())
+            self._queue_option_shadow_rows(_signals, current_time, daily_cap=3)
+        except Exception as exc:      # noqa: BLE001 - shadow capture never affects a live scan
+            logger.debug("Breakout-pullback shadow observer skipped: %s: %s", type(exc).__name__, exc)
+
         movement_leaders = sorted(
             candidates,
             key=lambda item: (
@@ -3319,6 +3340,76 @@ class OpeningMomentumScanner:
     # ------------------------------------------------------------------
     # Option selection
     # ------------------------------------------------------------------
+
+    def _queue_blocked_option_watches(self, candidates: Sequence[MomentumCandidate], now: datetime) -> None:
+        """Reserve and queue the first blocked episode for each stock and side."""
+        if not candidates:
+            return
+        rows = [candidate.to_dict() for candidate in sorted(
+            candidates, key=lambda c: (c.trade_quality_score, c.movement_capture_score), reverse=True
+        )]
+        self._queue_option_shadow_rows(rows, now, daily_cap=10)
+
+    def _queue_option_shadow_rows(self, candidates: Sequence[Mapping[str, Any]], now: datetime, *, daily_cap: int) -> None:
+        """Fetch at most one option chain at a time, outside the scan thread."""
+        if not candidates:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        import blocked_option_shadow
+
+        if getattr(self, "_blocked_option_shadow_pool", None) is None:
+            self._blocked_option_shadow_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="blocked-option-shadow")
+        data_dir = Path(self.config.paths.data_dir)
+        by_symbol = {str(x.symbol).upper(): x for x in self._by_security_id.values()}
+        for row in candidates:
+            key = blocked_option_shadow.reserve(data_dir, row, now, daily_cap=daily_cap)
+            if not key:
+                continue
+            underlying = by_symbol.get(str(row.get("symbol") or "").upper())
+            if underlying is None:
+                blocked_option_shadow.update(data_dir, now.date().isoformat(), key,
+                                            {"status": "NO_UNDERLYING_METADATA"})
+                continue
+            day = now.date().isoformat()
+            self._blocked_option_shadow_pool.submit(
+                self._select_blocked_shadow_option, row, underlying, now, data_dir, day, key
+            )
+
+    def _select_blocked_shadow_option(
+        self, candidate: Mapping[str, Any], underlying: UnderlyingInstrument,
+        signal_time: datetime, data_dir: Path, day: str, key: str,
+    ) -> None:
+        """Fetch/select one shadow contract off the scanner thread; never safety-gates or trades it."""
+        import blocked_option_shadow
+        from datetime import date as _date
+
+        try:
+            expiries = self.option_chain.get_master_expiries(underlying)
+            expiry = next((x for x in expiries if _date.fromisoformat(str(x)[:10]) >= signal_time.date()), None)
+            snapshot = self.option_chain.fetch(underlying, expiry=expiry) if expiry else self.option_chain.fetch(underlying)
+            recommendation = RecommendationType.BUY if candidate.get("direction") == "BULLISH" else RecommendationType.SELL
+            bias = MarketBias.BULLISH if candidate.get("direction") == "BULLISH" else MarketBias.BEARISH
+            selected = self._serializable(self.option_selector.select(
+                snapshot=snapshot, underlying=underlying, recommendation=recommendation, bias=bias,
+            ))
+            selected = dict(selected) if isinstance(selected, Mapping) else {}
+            blocked_option_shadow.update(data_dir, day, key, {
+                "status": "SELECTED" if selected.get("security_id") else "NO_EXECUTABLE_CONTRACT",
+                "option_quote_time": datetime.now(IST).isoformat(timespec="seconds"),
+                "option_security_id": str(selected.get("security_id") or ""),
+                "option_type": str(selected.get("option_type") or ("CE" if candidate.get("direction") == "BULLISH" else "PE")),
+                "strike": selected.get("strike", ""), "expiry": selected.get("expiry", ""),
+                "option_ltp": selected.get("ltp", ""), "bid": selected.get("bid", ""),
+                "ask": selected.get("ask", ""), "entry_price": selected.get("ask") or selected.get("ltp", ""),
+                "quantity": selected.get("quantity", ""), "lot_size": selected.get("lot_size", ""),
+                "trading_symbol": selected.get("trading_symbol", ""),
+            })
+        except Exception as exc:      # noqa: BLE001 - shadow capture failure is isolated
+            blocked_option_shadow.update(data_dir, day, key, {
+                "status": "OPTION_SELECTION_FAILED",
+                "option_error": f"{type(exc).__name__}: {exc}"[:240],
+                "option_quote_time": datetime.now(IST).isoformat(timespec="seconds"),
+            })
 
     def _build_option_plan(
         self,

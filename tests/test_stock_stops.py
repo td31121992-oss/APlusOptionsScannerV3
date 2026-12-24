@@ -77,3 +77,19 @@ class StockStopTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UstopShadowTests(unittest.TestCase):
+    def test_ustop_records_first_touch_and_exits_on_two_readings(self):
+        t = {"option_type": "PE", "underlying_stop": 100.0}
+        rec = pj.PaperTradeJournal._record_structure_shadows
+        when = datetime(2026, 12, 18, 10, 0, tzinfo=IST)
+        rec(t, 99.0, 30.0, when)                                  # fine
+        self.assertNotIn("ustop_first_cross_at", t)
+        rec(t, 100.2, 29.0, when)                                 # first touch: noted, no exit yet
+        self.assertIn("ustop_first_cross_at", t)
+        self.assertNotIn("shadow_ustop_exit_at", t)
+        self.assertEqual(t["ustop_first_cross_option"], 29.0)
+        rec(t, 100.5, 27.0, when + timedelta(minutes=1))          # second reading: shadow exit
+        self.assertEqual(t["shadow_ustop_exit_price"], 27.0)
+        self.assertIn("ustop", pj.STOP_SHADOW_NAMES)

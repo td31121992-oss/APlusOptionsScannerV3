@@ -141,6 +141,11 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Entered before 09:35  [derived]": ("-", lambda t: _truthy(t.get("dx_early0935"))),
     # Forward test registered 7 Dec 2026 (in-sample 15 Oct - 7 Dec: 901 trades -Rs 318,913, the window alone 545 trades -Rs 86,000; edges chosen after looking). Counts from 8 Dec.
     "Entry outside 09:35-11:00 (forward test from 8 Dec)": ("-", lambda t: None if len(str(t.get("entry_time") or "")) < 16 else not "09:35" <= str(t["entry_time"])[11:16] < "11:00"),
+    # Nifty-vs-open buckets, forward test registered 18 Dec 2026 (in-sample 15 Oct - 17 Dec, 54 days: puts -Rs 526,647 and calls -Rs 162,219 overall; the buckets below were picked after looking, and every put bucket loses, so a saving alone proves little). Counts from the first day the scoreboard sees them.
+    "Nifty-open: no put while Nifty is 0.25% or more under its open, before 10:30 (in-sample 157 trades -Rs 144k)": ("-", lambda t: None if _f(t.get("rule_nifty_pct_open")) is None or len(str(t.get("entry_time") or "")) < 16 else str(t.get("direction")) == "BEARISH" and _f(t["rule_nifty_pct_open"]) <= -0.25 and str(t["entry_time"])[11:16] < "10:30"),
+    "Nifty-open: no put while Nifty is 0.4-0.6% under its open (in-sample 86 trades -Rs 100k, 24% wins)": ("-", lambda t: None if _f(t.get("rule_nifty_pct_open")) is None else str(t.get("direction")) == "BEARISH" and -0.6 <= _f(t["rule_nifty_pct_open"]) < -0.4),
+    "Nifty-open: no put while Nifty is 0.2% or more over its open (in-sample 129 trades -Rs 203k, 22% wins)": ("-", lambda t: None if _f(t.get("rule_nifty_pct_open")) is None else str(t.get("direction")) == "BEARISH" and _f(t["rule_nifty_pct_open"]) >= 0.2),
+    "Nifty-open: no call while Nifty is 0.2% or more under its open (in-sample 114 trades -Rs 135k)": ("-", lambda t: None if _f(t.get("rule_nifty_pct_open")) is None else str(t.get("direction")) == "BULLISH" and _f(t["rule_nifty_pct_open"]) <= -0.2),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
 }
