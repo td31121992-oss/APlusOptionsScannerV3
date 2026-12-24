@@ -456,7 +456,7 @@ class AppConfig:
             opening_momentum=OpeningMomentumConfig(
                 poll_seconds=_int(
                     "INTRADAY_POLL_SECONDS",
-                    _int("OPENING_POLL_SECONDS", 60, 10),
+                    _int("OPENING_POLL_SECONDS", 20, 10),
                     10,
                 ),
                 session_start=_clock("INTRADAY_SESSION_START", "09:15"),
