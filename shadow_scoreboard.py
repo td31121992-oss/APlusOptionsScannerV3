@@ -117,6 +117,7 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Direction strength against the trade (ADX 20+, DI opposite)": ("-", lambda t: _truthy(t.get("gs_di_against"))),
     "Entry checklist: fewer than 6 of 7 true (Nifty, sector, futures OI, level break, active options, volume 1.5x, OI-wall room)  [derived]": ("-", lambda t: _truthy(t.get("dx_check6_block"))),
     "Futures gap moving against the trade in the 10 minutes before entry  [derived]": ("-", lambda t: _truthy(t.get("dx_basis_against"))),
+    "Not a quality trade (fails 6 of 7, or futures gap moving against)  [derived]": ("-", lambda t: _truthy(t.get("dx_quality_block"))),
     "Day cap (6th or later entry of the day)": ("-", lambda t: _truthy(t.get("gs_day_cap_over"))),
     "Regime + sector gate (majority side of the market AND top gainer / loser sector only)": ("-", lambda t: _truthy(t.get("rgs_would_block"))),
     "Sector focus till 10:30 (only the top-2 gaining sectors for calls / top-2 losing for puts)": ("-", lambda t: _truthy(t.get("sf_focus_block"))),
@@ -359,6 +360,12 @@ def run(day: str | None = None, root: Path = ROOT) -> Path | None:
         import derived_tags
 
         derived_tags.enrich(trades, root)
+    except Exception:                                      # noqa: BLE001
+        pass
+    try:                                                   # the "quality trades" record (see quality_record.py)
+        import quality_record
+
+        quality_record.write(trades, root)
     except Exception:                                      # noqa: BLE001
         pass
     gates, splits = gate_rows(trades), split_rows(trades)
