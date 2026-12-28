@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent
 IST = timezone(timedelta(hours=5, minutes=30))
 HOST = "nsearchives.nseindia.com"
+HOSTS = (HOST, "nsearchives.nseindia.in")          # NSE serves newer filings from the .in name
 MAX_MB, PAGES, TIMEOUT_S = 30, 30, 60
 SANE = 90.0
 FACTS = ("data", "news_intelligence", "pdf_facts.jsonl")
@@ -131,7 +132,7 @@ def extract_text(content: bytes, pages: int = PAGES) -> str:
 def fetch(url: str, session: Any = None, max_mb: int = MAX_MB) -> tuple[bytes | None, str]:
     """(pdf bytes, status). Refuses anything but https on the NSE archive host; stops at max_mb."""
     p = urlparse(url)
-    if p.scheme != "https" or p.hostname != HOST or not p.path.lower().endswith(".pdf"):
+    if p.scheme != "https" or p.hostname not in HOSTS or not p.path.lower().endswith(".pdf"):
         return None, "FETCH_FAILED"
     import requests
 

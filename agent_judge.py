@@ -18,6 +18,7 @@ from typing import Any, Mapping
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 PRICES = {                                                  # USD per million tokens: input, output, cache read, cache write (5 min)
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.5), "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5), "claude-sonnet-5": (2.0, 10.0, 0.20, 2.5), "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0), "claude-opus-5": (5.0, 25.0, 0.50, 6.25),
 }

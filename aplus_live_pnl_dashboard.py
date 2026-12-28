@@ -611,6 +611,7 @@ tr:hover{background:#18233b}.pill{padding:3px 8px;border-radius:999px;font-size:
 <a href="/greeks-lab" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">GREEKS LAB</a>
 <a href="/strategy-builder" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">STRATEGY BUILDER</a>
 <a href="/manual-paper" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">MANUAL PAPER</a>
+<a href="/footprint" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">FOOTPRINT</a>
 <a href="/view3d" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">3D VIEW</a>\n<a href="/alerts" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">ALERTS</a>
 <a href="/sector-performance" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">SECTOR PERFORMANCE</a>
 <a href="/opening-structure" style="padding:9px 14px;border:1px solid #27334d;border-radius:9px;color:#e7eefc;text-decoration:none;font-weight:800;background:#121a2d">OPENING STRUCTURE</a>
@@ -1325,6 +1326,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/ask":
             import ask_aplus
             body = ask_aplus.PAGE_HTML.encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if path == "/footprint":
+            import footprint_chart
+            from urllib.parse import parse_qsl, urlsplit
+            try:
+                body = footprint_chart.page(dict(parse_qsl(urlsplit(self.path).query))).encode("utf-8")
+            except Exception as exc:  # noqa: BLE001 - the page shows the message
+                body = f"Footprint error: {type(exc).__name__}".encode("utf-8")
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         if path in ("/manual-paper", "/api/manual-paper", "/api/manual-paper-contracts", "/api/manual-paper-quote", "/api/manual-paper-chain"):
