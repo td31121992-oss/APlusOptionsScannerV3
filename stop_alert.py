@@ -435,6 +435,11 @@ def main(argv: list[str]) -> int:
             data_check.run_live(datetime.now(), send)
         except Exception:                                # noqa: BLE001 - never stops the stop-alert checks
             pass
+        try:                                             # watch-only Trend Day list (records signals, takes no trade)
+            import trend_day
+            trend_day.update(datetime.now())
+        except Exception:                                # noqa: BLE001 - never stops the stop-alert checks
+            pass
     return result
 
 
