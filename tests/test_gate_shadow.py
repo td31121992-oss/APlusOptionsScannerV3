@@ -101,3 +101,19 @@ class GateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfirmationTagTests(unittest.TestCase):
+    def test_volume_floor_needs_both_session_and_15m_volume_below_the_floor(self):
+        import gate_shadow as gs
+        low = gs.confirmation_tags("BULLISH", 0.58, 0.44, None, None, None)
+        self.assertTrue(low["gs_vol_floor"])
+        self.assertFalse(gs.confirmation_tags("BULLISH", 0.58, 0.90, None, None, None)["gs_vol_floor"])
+        self.assertNotIn("gs_vol_floor", gs.confirmation_tags("BULLISH", None, 0.44, None, None, None))
+
+    def test_direction_strength_against_the_trade_only_counts_in_a_trending_stock(self):
+        import gate_shadow as gs
+        self.assertTrue(gs.confirmation_tags("BULLISH", 1.0, 1.0, 15.4, 20.4, 25)["gs_di_against"])
+        self.assertFalse(gs.confirmation_tags("BEARISH", 1.0, 1.0, 15.4, 20.4, 25)["gs_di_against"])
+        self.assertFalse(gs.confirmation_tags("BULLISH", 1.0, 1.0, 15.4, 20.4, 18)["gs_di_against"])
+        self.assertNotIn("gs_di_against", gs.confirmation_tags("BULLISH", 1.0, 1.0, 0.0, 0.0, 25))

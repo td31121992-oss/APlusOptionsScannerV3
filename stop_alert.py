@@ -421,6 +421,12 @@ def main(argv: list[str]) -> int:
         ok, why = send(f"\u2705 APlus stop-alert watcher is armed: {len(COMPONENTS)} items checked every minute. You will get a message here when any of them stops.")
         print("sent" if ok else f"FAILED: {why}")
         return 0 if ok else 2
+    if "--dry-run" not in argv:
+        try:                                             # market turning red<->green (message only, see market_turn_alert.py)
+            import market_turn_alert
+            market_turn_alert.run(datetime.now(), send)
+        except Exception:                                # noqa: BLE001 - never stops the stop-alert checks
+            pass
     return run(dry="--dry-run" in argv)
 
 

@@ -88,6 +88,28 @@ def quality_tags(bid: Any, ask: Any, clean_score: Any) -> dict[str, Any]:
     return out
 
 
+VOLUME_FLOOR, DI_MIN_ADX = 0.85, 20.0
+
+
+def confirmation_tags(direction: str, rel_volume: Any, rel_volume_15m: Any, plus_di: Any, minus_di: Any, adx: Any) -> dict[str, Any]:
+    """Added 28 Dec 2026, shadow only (from a review of the SIEMENS entry that day: volume 0.58x / 0.44x, -DI above +DI, passed on one 5-minute volume spike).
+    gs_vol_floor: session AND last-15-minute relative volume both under 0.85x. gs_di_against: ADX 20+ and the directional index points against the trade."""
+    def num(v: Any) -> float | None:
+        try:
+            return float(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+    out: dict[str, Any] = {}
+    session, recent = num(rel_volume), num(rel_volume_15m)
+    if session is not None and recent is not None:
+        out["gs_vol_floor"] = bool(max(session, recent) < VOLUME_FLOOR)
+    plus, minus, strength = num(plus_di), num(minus_di), num(adx)
+    if plus is not None and minus is not None and strength is not None and (plus or minus):
+        side = 1 if str(direction).upper() == "BULLISH" else -1
+        out["gs_di_against"] = bool(strength >= DI_MIN_ADX and (plus - minus) * side <= 0)
+    return out
+
+
 def flags(direction: str, option_price: float | None, minute_of_day: int | None, recent_move_15m_pct: float | None, setup_family: str | None = None) -> dict[str, bool | None]:
     bull = str(direction).upper() == "BULLISH"
     directional = None if recent_move_15m_pct is None else (recent_move_15m_pct if bull else -recent_move_15m_pct)

@@ -227,7 +227,7 @@ SHADOW_EXIT_VARIANTS: dict[str, tuple[str, str]] = {          # name -> (live sh
 QUALITY_EXIT_VARIANTS: dict[str, tuple[str, str, float]] = {      # name -> (shadow exit rule, first day counted, minimum q_score): the same exit, only on entries scored well (G32 / V12, registered 3 Dec 2026)
     "dx_x_secfade_q4": ("secfade", "2026-12-04", 4.0),
 }
-FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS) + tuple(QUALITY_EXIT_VARIANTS)
+FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS) + tuple(QUALITY_EXIT_VARIANTS) + ("dx_x_mktsw20",)
 WAIT2_PUT_SINCE = "2026-11-20"                       # first full session in which the journal records opt2 (V10)
 
 
@@ -301,6 +301,19 @@ def wait2_put_pnl(trade: Mapping[str, Any]) -> float | None:
     return 0.0 if secs < 120 else None
 
 
+_SHARES: dict[tuple[str, str], dict[str, float]] = {}
+
+
+def _market_switch(trade: Mapping[str, Any], ticks: Any, day: str, root: Path) -> float | None:
+    """The market-switch shadow exit (see market_turn_alert.py); None before its first forward day."""
+    import market_turn_alert as mta
+    if day < mta.SHADOW_SINCE:
+        return None
+    if (str(root), day) not in _SHARES:
+        _SHARES[(str(root), day)] = mta.share_by_minute(day, root)
+    return mta.switch_exit_pnl(trade, ticks, _SHARES[(str(root), day)])
+
+
 def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     day = str(trade.get("entry_time") or "")[:10]
     wide = spread_wide(trade)
@@ -309,6 +322,11 @@ def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     out: dict[str, Any] = {"dx_spread_wide": wide, "dx_mom5_block": block, **exit_variants(trade, ticks), **shadow_exit_variants(trade), "dx_e_wait5": wait5_pnl(trade, ticks), "dx_e_wait2_put": wait2_put_pnl(trade), **sector_tags(trade, root), **lag_tags(trade, root), **rvol_tags(trade, root), "dx_ai_skip": ai_skip_tag(trade, root)}
     known = [v for v in (wide, block) if v is not None]
     out["dx_would_block"] = None if not known else any(known)
+    out["dx_x_mktsw20"] = _market_switch(trade, ticks, day, root)
+    import check7_shadow
+    out.update(check7_shadow.tags(trade, root))
+    import basis_shadow
+    out.update(basis_shadow.tags(trade, root))
     return out
 
 

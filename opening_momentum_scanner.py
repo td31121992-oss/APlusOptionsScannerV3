@@ -1152,6 +1152,9 @@ class OpeningMomentumScanner:
                             getattr(candidate, "setup_family", None), candidate_record.get("tr_daily_score"),
                             bid=_gc.get("bid"), ask=_gc.get("ask"), clean_score=candidate_record.get("clean_trend_score"),
                             nifty_pct_open=(getattr(self, "_market_context", None) or {}).get("nifty_pct_open")))
+                        candidate_record.update(gate_shadow.confirmation_tags(
+                            candidate.direction, getattr(candidate, "relative_volume", None), getattr(candidate, "recent_relative_volume_15m", None),
+                            getattr(candidate, "plus_di_5m", None), getattr(candidate, "minus_di_5m", None), getattr(candidate, "adx14_5m", None)))
                     except Exception:         # noqa: BLE001 - never affects trading
                         pass
                     try:                      # shadow tag only: stock-structure stop levels for the skorb / sksw shadow exits (see stock_stops.py)
