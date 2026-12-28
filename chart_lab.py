@@ -11,6 +11,10 @@ timeframe (no repainting), shown as a step line on the chart you are looking at.
 
 from __future__ import annotations
 
+import gzip
+
+import csv
+
 import os
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -107,12 +111,49 @@ def _rows(d: dict[str, list[Any]]) -> list[dict[str, Any]]:
             if all(d[k][i] is not None for k in keys)]
 
 
+def recorded(symbol: str, after: str, minutes: int, root: Path = ROOT) -> list[dict[str, Any]]:
+    """Candles built from the tick recorder for sessions newer than `after` (a date). Upstox adds a finished day to its history only later, and its
+    today feed is empty after midnight; without this the last session is missing from the chart. minutes = 0 gives one candle a day."""
+    folder = root / "data" / "ticks"
+    out: list[dict[str, Any]] = []
+    for day in sorted(p.name for p in folder.glob("20??-??-??") if p.name > after):
+        path = folder / day / f"{symbol}.csv.gz"
+        if not path.exists():
+            continue
+        bars: dict[int, dict[str, Any]] = {}
+        try:
+            with gzip.open(path, "rt", encoding="utf-8", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    clock = str(row.get("ts") or "")[:5]
+                    if not "09:15" <= clock < "15:30" or not row.get("tq"):
+                        continue
+                    price, qty = float(row["ltp"]), float(row["tq"])
+                    minute = int(clock[:2]) * 60 + int(clock[3:])
+                    start = 555 if not minutes else minute - (minute - 555) % minutes
+                    bar = bars.get(start)
+                    if bar is None:
+                        stamp = datetime.fromisoformat(day).replace(tzinfo=IST) + timedelta(minutes=start)
+                        bars[start] = {"t": int(stamp.timestamp()), "d": day, "o": price, "h": price, "l": price, "c": price, "v": qty}
+                    else:
+                        bar.update(h=max(bar["h"], price), l=min(bar["l"], price), c=price, v=bar["v"] + qty)
+        except (OSError, EOFError, ValueError):
+            pass                                           # a file still being written is read as far as it goes
+        out += [bars[k] for k in sorted(bars)]
+    return out
+
+
+def _day_of(row: dict[str, Any]) -> str:
+    return datetime.fromtimestamp(row["t"], IST).date().isoformat()
+
+
 def _intraday(symbol: str, minutes: int, days: int) -> list[dict[str, Any]]:
     uni = _STATE["uni"] or (symbols() and _STATE["uni"])
     sid = uni[symbol]
     now = datetime.now(IST).replace(tzinfo=None)
     d = _client().get_intraday_candles(security_id=sid, segment="NSE_EQ", interval=minutes, from_datetime=now - timedelta(days=days), to_datetime=now + timedelta(minutes=1))
-    return _rows(d)
+    rows = _rows(d)
+    after = _day_of(rows[-1]) if rows else (now - timedelta(days=days)).date().isoformat()
+    return rows + [{k: r[k] for k in ("t", "o", "h", "l", "c", "v")} for r in recorded(symbol, after, minutes)]
 
 
 def _daily(symbol: str) -> list[dict[str, Any]]:
@@ -126,7 +167,8 @@ def _daily(symbol: str) -> list[dict[str, Any]]:
         ts = datetime.fromisoformat(str(k[0]))
         rows.append({"d": ts.date().isoformat(), "o": float(k[1]), "h": float(k[2]), "l": float(k[3]), "c": float(k[4]), "v": float(k[5])})
     rows.sort(key=lambda r: r["d"])
-    return rows
+    after = rows[-1]["d"] if rows else today.isoformat()
+    return rows + [{k: r[k] for k in ("d", "o", "h", "l", "c", "v")} for r in recorded(symbol, after, 0)]
 
 
 def _freshness(fetched_at: float, stale: bool, note: str) -> dict[str, Any]:
