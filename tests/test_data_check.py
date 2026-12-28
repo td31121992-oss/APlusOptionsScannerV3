@@ -29,6 +29,10 @@ class DataCheckTests(unittest.TestCase):
         for part in ("order book", "futures", "ticks", "watchlist", "momentum", "filings"):
             self.assertIn(part, found)
 
+    def test_a_nearly_full_drive_is_a_problem(self):
+        self.assertEqual(dc.disk(Path("."), int(20e9)), [])
+        self.assertIn("7.4 GB", dc.disk(Path("."), int(7.4e9))[0])
+
     def test_one_message_per_slot_and_none_when_all_is_well(self):
         sent = []
         send = lambda text: (sent.append(text) or True, "")          # noqa: E731

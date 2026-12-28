@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parent
 LAST_OK = "15:25"                 # a full session's records reach at least this time
 MIN_TICK_FILES = 200
 FILING_FAIL_SHARE = 0.30
+MIN_FREE_GB = 8
 SLOTS = (("morning", "09:00", "12:00"), ("evening", "18:30", "23:59"))
 
 
@@ -150,11 +152,17 @@ def filings(root: Path, now: datetime) -> list[str]:
     return []
 
 
+def disk(root: Path, free_bytes: int | None = None) -> list[str]:
+    """The recorders stop writing when the drive fills; the option downloader already stops below 8 GB."""
+    free = (shutil.disk_usage(root).free if free_bytes is None else free_bytes) / 1e9
+    return [f"disk: only {free:.1f} GB free on the recording drive (warns below {MIN_FREE_GB} GB)"] if free < MIN_FREE_GB else []
+
+
 def check(now: datetime, slot: str, root: Path = ROOT, candles: Callable[[str, str], dict[str, Any]] | None = None) -> list[str]:
     day = last_session(now).isoformat()
     problems: list[str] = []
     for name, part in (("recorders", lambda: recorders(root, day)), ("chart", lambda: chart(day, candles)),
-                       ("trackers", lambda: trackers(root, day, slot)), ("filings", lambda: filings(root, now))):
+                       ("trackers", lambda: trackers(root, day, slot)), ("filings", lambda: filings(root, now)), ("disk", lambda: disk(root))):
         try:
             problems += part()
         except Exception as exc:                            # noqa: BLE001 - a check that cannot run is itself a problem

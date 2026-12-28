@@ -13,6 +13,10 @@ class FootprintTests(unittest.TestCase):
         self.assertEqual(bar["levels"], {100: [30, 10], 101: [0, 5]})
         self.assertEqual((bar["delta"], bar["volume"], bar["poc"]), (-15, 45, 100))
 
+    def test_min_and_max_delta_inside_the_candle(self):
+        bar = fc.build(ticks(("09:15", 100, 30, "S"), ("09:16", 100, 50, "B"), ("09:17", 100, 5, "S")), 1.0)[0]
+        self.assertEqual((bar["min_delta"], bar["max_delta"], bar["delta"]), (-30, 20, 15))
+
     def test_candles_are_five_minutes_and_delta_accumulates(self):
         bars = fc.build(ticks(("09:19", 100, 10, "B"), ("09:20", 100, 4, "S")), 1.0)
         self.assertEqual([b["time"] for b in bars], ["09:15", "09:20"])

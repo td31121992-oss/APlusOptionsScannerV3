@@ -185,17 +185,29 @@ th{background:#18223a;color:var(--muted);font-size:12px;cursor:pointer}td.n,th.n
 <div><a class="nav" href="/">Dashboard</a><a class="nav" href="/live-scanner">Live scanner</a><a class="nav" href="/fno-market-watch">Market watch</a><a class="nav" href="/journal">Journal</a></div>
 <h1>Money Flow &amp; Sector Spotlight</h1><div class="sub" id="asof">loading...</div>
 <div class="bar"><span id="w"><button data-w="0" class="on">Today</button> <button data-w="60">Last 60 min</button> <button data-w="30">Last 30 min</button> <button data-w="15">Last 15 min</button></span>
-<span id="t"><button data-t="S" class="on">Sectors</button> <button data-t="K">Stocks</button></span><input id="q" placeholder="Search stock..."></div>
+<span id="t"><button data-t="S" class="on">Sectors</button> <button data-t="K">Stocks</button> <button data-t="M">Flow map</button></span><input id="q" placeholder="Search stock..."></div>
 <div class="cards" id="cards"></div><div id="view"></div>
 <div class="sub" style="margin-top:12px">Net flow = buying value minus selling value in Rs crore, estimated from minute-by-minute price ticks and volume (up-tick = buying, down-tick = selling). It shows where traded money is concentrating; it cannot tell institutions from retail and is not a trade signal. Read-only.</div>
 </div><script>
 var w=0,tab="S",D=null,sel=null,sortk="net_cr",sortd=-1;
 function c(n){return n>0?"up":n<0?"dn":""}function f(n,d){return (n>0?"+":"")+Number(n).toFixed(d==null?1:d)}
 function load(){fetch("/api/money-flow?window="+w,{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){D=d;render()}).catch(function(){document.getElementById("asof").textContent="connection lost - retrying"})}
+// sectors on the left, the 10 biggest inflows and 10 biggest outflows on the right; line thickness = net rupees
+function flowMap(){var st=D.stocks.filter(function(s){return s.net_cr>0}).slice(0,10).concat(D.stocks.filter(function(s){return s.net_cr<0}).slice(-10));
+ if(!st.length)return '<div class="sub">No flow yet.</div>';
+ var secs=D.sectors,W=900,rowS=34,rowK=28,H=Math.max(secs.length*rowS,st.length*rowK)+20,mx=Math.max.apply(null,st.map(function(s){return Math.abs(s.net_cr)}))||1,
+  ys={},out='',lines='';function col(n){return n>0?"#2ecc71":n<0?"#ff6363":"#8ea0bd"}
+ secs.forEach(function(s,i){var y=10+(i+.5)*(H-20)/secs.length;ys[s.sector]=y;
+  out+='<g class="sec" data-s="'+s.sector+'" style="cursor:pointer"><rect x="4" y="'+(y-13)+'" width="230" height="26" rx="6" fill="#121a2d" stroke="'+col(s.net_cr)+'"/><text x="12" y="'+(y+4)+'" fill="#e7eefc" font-size="12" font-weight="700">'+s.sector+'</text><text x="228" y="'+(y+4)+'" text-anchor="end" fill="'+col(s.net_cr)+'" font-size="12">'+f(s.net_cr)+'</text></g>'});
+ st.forEach(function(s,i){var y=10+(i+.5)*(H-20)/st.length,y0=ys[s.sector],w=1+9*Math.abs(s.net_cr)/mx;
+  if(y0!=null)lines+='<path d="M234,'+y0+' C440,'+y0+' 460,'+y+' 660,'+y+'" fill="none" stroke="'+col(s.net_cr)+'" stroke-width="'+w.toFixed(1)+'" opacity=".55"/>';
+  out+='<rect x="660" y="'+(y-12)+'" width="236" height="24" rx="6" fill="#121a2d" stroke="'+col(s.net_cr)+'"/><text x="668" y="'+(y+4)+'" fill="#e7eefc" font-size="12" font-weight="700">'+s.symbol+'</text><text x="888" y="'+(y+4)+'" text-anchor="end" fill="'+col(s.net_cr)+'" font-size="12">'+f(s.net_cr)+' cr'+(s.chg_pct==null?'':' | '+f(s.chg_pct,1)+'%')+'</text>'});
+ return '<div class="scroll"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:700px;display:block">'+lines+out+'</svg></div><div class="sub">Green = more buying than selling, red = the opposite (Rs crore, estimated from price ticks). Thicker line = more money. Click a sector for its stocks.</div>'}
 function render(){if(!D)return;if(!D.ok){document.getElementById("asof").textContent=D.error||"no data";document.getElementById("view").innerHTML="";return}
  var m=D.market;document.getElementById("asof").textContent="Readings to "+D.as_of+" - flow since "+D.since+(w?" (last "+w+" min)":" (whole session)");
  document.getElementById("cards").innerHTML=[["Market net flow",f(m.net_cr)+" cr",c(m.net_cr)],["Buying / selling",m.buy_cr+" / "+m.sell_cr+" cr",""],["Flow %",f(m.flow_pct)+"%",c(m.flow_pct)],["Stocks in / out",m.stocks_in+" / "+m.stocks_out,""]].map(function(x){return '<div class="card"><div class="l">'+x[0]+'</div><div class="v '+x[2]+'">'+x[1]+'</div></div>'}).join("");
  var q=document.getElementById("q").value.trim().toUpperCase(),v=document.getElementById("view");
+ if(tab==="M"&&!q){v.innerHTML=flowMap();return}
  if(tab==="S"&&!q){var mx=Math.max.apply(null,D.sectors.map(function(s){return Math.abs(s.flow_pct)}))||1;
   v.innerHTML=D.sectors.map(function(s){var wd=Math.min(50,Math.abs(s.flow_pct)/mx*50),pos=s.flow_pct>=0;
    var ins=s.top_in.map(function(x){return x.symbol+" "+f(x.net_cr)}).join(", "),outs=s.top_out.map(function(x){return x.symbol+" "+f(x.net_cr)}).join(", ");

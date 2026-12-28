@@ -81,11 +81,13 @@ def build(ticks: Sequence[tuple[str, float, float, str]], step: float) -> list[d
     for minute, price, qty, side in ticks:
         start = bar_of(minute)
         if not bars or bars[-1]["time"] != start:
-            bars.append({"time": start, "open": price, "high": price, "low": price, "close": price, "levels": {}})
+            bars.append({"time": start, "open": price, "high": price, "low": price, "close": price, "levels": {}, "run": 0.0, "min_delta": 0.0, "max_delta": 0.0})
         bar = bars[-1]
         bar["high"], bar["low"], bar["close"] = max(bar["high"], price), min(bar["low"], price), price
         cell = bar["levels"].setdefault(int(math.floor(price / step + 1e-6)), [0.0, 0.0])
         cell[1 if side == "B" else 0] += qty
+        bar["run"] += qty if side == "B" else -qty            # delta as it built up inside the candle
+        bar["min_delta"], bar["max_delta"] = min(bar["min_delta"], bar["run"]), max(bar["max_delta"], bar["run"])
     cumulative, day_high, day_low, delta_high, delta_low = 0.0, None, None, 0.0, 0.0
     for bar in bars:
         levels = bar["levels"]
@@ -138,7 +140,7 @@ def table(bars: Sequence[Mapping[str, Any]], step: float) -> str:
             cells.append(f"<td style='background:{colour}'{' class=poc' if key == bar['poc'] else ''}>{left} x {right}</td>")
         body.append(f"<tr><th>{key * step:.2f}</th>{''.join(cells)}</tr>")
     foot = []
-    for label, key in (("Delta", "delta"), ("Cum. delta", "cum_delta"), ("Volume", "volume")):
+    for label, key in (("Delta", "delta"), ("Max delta", "max_delta"), ("Min delta", "min_delta"), ("Cum. delta", "cum_delta"), ("Volume", "volume")):
         foot.append(f"<tr><th>{label}</th>" + "".join(f"<td class={'b' if b[key] >= 0 else 's'}>{_short(b[key])}</td>" for b in bars) + "</tr>")
     foot.append("<tr><th>Signals</th>" + "".join(f"<td class=f>{'<br>'.join(b['flags'])}</td>" for b in bars) + "</tr>")
     return f"<table><tr><th>Price</th>{head}</tr>{''.join(body)}{''.join(foot)}</table>"
