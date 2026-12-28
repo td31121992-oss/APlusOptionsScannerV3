@@ -81,3 +81,21 @@ class PeakDropExitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MorningPeakShadowTests(unittest.TestCase):
+    def test_fires_only_before_eleven_and_only_after_twenty_percent(self):
+        from datetime import datetime, timedelta, timezone
+        ist = timezone(timedelta(hours=5, minutes=30))
+        journal = object.__new__(pj.PaperTradeJournal)
+
+        def run(high, price, hour, minute):
+            trade = {"entry_time": "2026-12-29T09:30:00+05:30", "quantity": 100}
+            journal._record_stop_shadows(trade, 100.0, high, price, datetime(2026, 12, 29, hour, minute, tzinfo=ist))
+            return trade.get("shadow_peak8_am_exit_price")
+
+        self.assertEqual(run(130.0, 119.0, 10, 30), 119.0)
+        self.assertIsNone(run(130.0, 119.0, 11, 0))         # from 11:00 it holds
+        self.assertIsNone(run(119.0, 105.0, 10, 30))        # never up 20%
+        self.assertIsNone(run(130.0, 121.0, 10, 30))        # not yet 8% under the best
+        self.assertIn("peak8_am", pj.STOP_SHADOW_NAMES)

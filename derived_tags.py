@@ -222,6 +222,7 @@ SHADOW_EXIT_VARIANTS: dict[str, tuple[str, str]] = {          # name -> (live sh
     "dx_x_early8": ("early8", "2026-11-18"),
     "dx_x_lt40": ("lt40", "2026-11-20"),
     "dx_x_cash40": ("cash40", "2026-11-20"),
+    "dx_x_peak8_am": ("peak8_am", "2026-12-29"),
 }
 QUALITY_EXIT_VARIANTS: dict[str, tuple[str, str, float]] = {      # name -> (shadow exit rule, first day counted, minimum q_score): the same exit, only on entries scored well (G32 / V12, registered 3 Dec 2026)
     "dx_x_secfade_q4": ("secfade", "2026-12-04", 4.0),

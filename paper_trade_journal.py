@@ -70,7 +70,10 @@ EARLY_STOP_SHADOW = ("early8", 300.0, 0.92)       # name, seconds after entry, f
 # "lt40" shadow (added 19 Nov 2026): once the option has been up 40%, exit if it falls back so that only 60% of the gain is kept (entry + 0.6 x (best - entry)).
 # Tick replay of 421 trades (26 Oct-18 Nov): +Rs 20k vs the live exits, positive in both halves, but only 25 trades changed. Earlier or tighter trails (from +10..+30%) all lost money - forward evidence only.
 LATE_TRAIL_SHADOW = ("lt40", 0.40, 0.60)          # name, gain that arms the trail, share of the gain kept
-STOP_SHADOW_NAMES = ("ladder", "trail60", "user_ladder", "two_step", "cost5", "old_rules", "ladder2") + PEAK_NAMES + BIGPEAK_NAMES + tuple(TARGET_SHADOWS) + tuple(STOCK_BURST_SHADOWS) + tuple(STOCK_STRUCTURE_SHADOWS) + tuple(VOL_STOP_SHADOWS) + SECTOR_SHADOWS + (EARLY_STOP_SHADOW[0], LATE_TRAIL_SHADOW[0])
+# "peak8_am" shadow (added 28 Dec 2026): the peak8_a20 rule, but only when the drop happens before 11:00. In 297 past trades cutting at the drop beat waiting before 11:00 (-Rs 79k if waited, both halves)
+# and waiting was better from 11:00 (+Rs 29k). The 11:00 line was chosen after looking - forward evidence only.
+MORNING_PEAK_SHADOW = ("peak8_am", "11:00", 0.08, 0.20)     # name, last time it may fire, drop from the best price, gain that arms it
+STOP_SHADOW_NAMES = ("ladder", "trail60", "user_ladder", "two_step", "cost5", "old_rules", "ladder2") + PEAK_NAMES + BIGPEAK_NAMES + tuple(TARGET_SHADOWS) + tuple(STOCK_BURST_SHADOWS) + tuple(STOCK_STRUCTURE_SHADOWS) + tuple(VOL_STOP_SHADOWS) + SECTOR_SHADOWS + (EARLY_STOP_SHADOW[0], LATE_TRAIL_SHADOW[0], MORNING_PEAK_SHADOW[0])
 
 
 def _first_lock_pct() -> float:
@@ -1204,6 +1207,9 @@ class PaperTradeJournal:
             floors[EARLY_STOP_SHADOW[0]] = entry * EARLY_STOP_SHADOW[2]
         if entry > 0 and high >= entry * (1.0 + LATE_TRAIL_SHADOW[1]):
             floors[LATE_TRAIL_SHADOW[0]] = entry + (high - entry) * LATE_TRAIL_SHADOW[2]
+        am_name, am_until, am_drop, am_arm = MORNING_PEAK_SHADOW
+        if entry > 0 and when.strftime("%H:%M") < am_until and high >= entry * (1.0 + am_arm):
+            floors[am_name] = high * (1.0 - am_drop)
         self._record_half10_shadow(trade, entry, high, price, when)
         for name, pct in TARGET_SHADOWS.items():
             if entry > 0 and not trade.get(f"shadow_{name}_exit_at") and high >= entry * (1.0 + pct):
