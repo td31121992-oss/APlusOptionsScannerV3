@@ -111,12 +111,12 @@ def _rows(d: dict[str, list[Any]]) -> list[dict[str, Any]]:
             if all(d[k][i] is not None for k in keys)]
 
 
-def recorded(symbol: str, after: str, minutes: int, root: Path = ROOT) -> list[dict[str, Any]]:
+def recorded(symbol: str, after: str, minutes: int, root: Path = ROOT, only: str = "") -> list[dict[str, Any]]:
     """Candles built from the tick recorder for sessions newer than `after` (a date). Upstox adds a finished day to its history only later, and its
     today feed is empty after midnight; without this the last session is missing from the chart. minutes = 0 gives one candle a day."""
     folder = root / "data" / "ticks"
     out: list[dict[str, Any]] = []
-    for day in sorted(p.name for p in folder.glob("20??-??-??") if p.name > after):
+    for day in sorted(p.name for p in folder.glob("20??-??-??") if p.name > after and (not only or p.name == only)):
         path = folder / day / f"{symbol}.csv.gz"
         if not path.exists():
             continue
@@ -204,28 +204,29 @@ def delta_payload(symbol: str, root: Path = ROOT) -> dict[str, Any]:
     days = sorted(p.name for p in folder.glob("20*") if (p / f"{symbol}.csv.gz").exists())[-6:] if folder.exists() else []
     if not days:
         return {"ok": True, "symbol": symbol, "bars": [], "note": "no recorded ticks for this stock yet"}
-    import csv
-    import gzip
-
-    import footprint_lite
-
     bars: list[dict[str, Any]] = []
     for day in days:
-        def build(day=day):
-            rows = []
-            try:
-                with gzip.open(folder / day / f"{symbol}.csv.gz", "rt", encoding="utf-8", newline="") as h:
-                    for r in csv.DictReader(h):
-                        rows.append(r)
-            except (OSError, EOFError):
-                pass
-            return footprint_lite.candles_from_ticks(rows, day, symbol)
-
-        live = day == datetime.now(IST).date().isoformat()
-        for b in (_ttl(("delta", symbol, day), 30, build) if live else _ttl(("delta", symbol, day), 6 * 3600, build)):
-            ts = int(datetime(int(day[:4]), int(day[5:7]), int(day[8:10]), tzinfo=IST).timestamp()) + b["minute"] * 60 + SHIFT
-            bars.append({"t": ts, "delta": b["delta"], "buy": b["buy_vol"], "sell": b["sell_vol"]})
+        bars += delta_bars(symbol, day, root)
     return {"ok": True, "symbol": symbol, "bars": bars}
+
+
+def delta_bars(symbol: str, day: str, root: Path = ROOT) -> list[dict[str, Any]]:
+    """One day's 5-minute buy / sell / delta bars from the recorded ticks."""
+    import footprint_lite
+
+    def build():
+        rows = []
+        try:
+            with gzip.open(root / "data" / "ticks" / day / f"{symbol}.csv.gz", "rt", encoding="utf-8", newline="") as h:
+                for r in csv.DictReader(h):
+                    rows.append(r)
+        except (OSError, EOFError):
+            pass
+        return footprint_lite.candles_from_ticks(rows, day, symbol)
+
+    ttl = 30 if day == datetime.now(IST).date().isoformat() else 6 * 3600
+    midnight = int(datetime(int(day[:4]), int(day[5:7]), int(day[8:10]), tzinfo=IST).timestamp()) + SHIFT
+    return [{"t": midnight + b["minute"] * 60, "delta": b["delta"], "buy": b["buy_vol"], "sell": b["sell_vol"]} for b in _ttl(("delta", str(root), symbol, day), ttl, build)]
 
 
 # the page ---------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -338,6 +339,7 @@ function go(){var v=document.getElementById("sym").value.trim().toUpperCase();if
  chips();load();setInterval(fresh,1000);setInterval(function(){if(document.hidden||S.tf==="1d")return;var t=S.tf;need(t).then(function(){render()}).catch(function(e){S.fail=String(e&&e.message||e).slice(0,120)})},30000)})();
 </script><!--SMART_JS--></body></html>"""
 
+import chart_lab_replay as _replay  # noqa: E402
 import chart_lab_smart as _smart  # noqa: E402
 
-CHART_LAB_HTML = CHART_LAB_HTML.replace("<!--SMART_BAR-->", _smart.BAR_HTML).replace("<!--SMART_JS-->", _smart.JS)
+CHART_LAB_HTML = CHART_LAB_HTML.replace("<!--SMART_BAR-->", _replay.BAR_HTML + _smart.BAR_HTML).replace("<!--SMART_JS-->", _smart.JS + _replay.JS)

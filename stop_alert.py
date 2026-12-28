@@ -427,7 +427,15 @@ def main(argv: list[str]) -> int:
             market_turn_alert.run(datetime.now(), send)
         except Exception:                                # noqa: BLE001 - never stops the stop-alert checks
             pass
-    return run(dry="--dry-run" in argv)
+    result = run(dry="--dry-run" in argv)
+    if "--dry-run" not in argv:
+        try:                                             # twice a day: is the last session's data there and current? (see data_check.py)
+            import data_check
+            data_check.run(datetime.now(), send)
+            data_check.run_live(datetime.now(), send)
+        except Exception:                                # noqa: BLE001 - never stops the stop-alert checks
+            pass
+    return result
 
 
 if __name__ == "__main__":

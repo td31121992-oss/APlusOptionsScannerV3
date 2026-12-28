@@ -1297,7 +1297,7 @@ class Handler(BaseHTTPRequestHandler):
                     out = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
                 body = json.dumps(out).encode("utf-8"); ctype = "application/json"
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
-        if path in ("/chart-lab", "/api/chart-lab", "/api/chart-lab-delta", "/api/chart-lab-symbols"):
+        if path in ("/chart-lab", "/api/chart-lab", "/api/chart-lab-delta", "/api/chart-lab-symbols", "/api/chart-lab-replay"):
             import chart_lab
             q = parse_query(self.path)
             if path == "/chart-lab":
@@ -1307,6 +1307,9 @@ class Handler(BaseHTTPRequestHandler):
                     out = chart_lab.candles(q.get("symbol") or "", q.get("tf") or "5m")
                 elif path == "/api/chart-lab-delta":
                     out = chart_lab.delta_payload(q.get("symbol") or "")
+                elif path == "/api/chart-lab-replay":
+                    import chart_lab_replay
+                    out = chart_lab_replay.payload(q.get("symbol") or "", q.get("day") or "")
                 else:
                     out = {"ok": True, "symbols": chart_lab.symbols()}
                 body = json.dumps(out).encode("utf-8"); ctype = "application/json"
