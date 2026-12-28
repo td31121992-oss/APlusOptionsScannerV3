@@ -13,6 +13,8 @@ Bullish < 80, Very bullish. It describes the mood so far today; it is not a pred
 from __future__ import annotations
 
 import csv
+import urllib.request
+import time
 import json
 from datetime import date
 from pathlib import Path
@@ -72,6 +74,45 @@ def compute(context: dict[str, Any] | None, rows: list[dict[str, Any]], flow: fl
     return {"ok": True, "score": round(score), "label": label(score), "regime": ctx.get("regime", ""), "parts": parts}
 
 
+US_INDICES = (("Nasdaq", "%5EIXIC"), ("Dow", "%5EDJI"))
+_US: dict[str, Any] = {"at": 0.0, "text": ""}
+
+
+def _us_close(symbol: str) -> float | None:
+    """Percent change of the last US session against the one before (public Yahoo Finance chart data)."""
+    request = urllib.request.Request(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d", headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=4) as response:
+        closes = [c for c in json.load(response)["chart"]["result"][0]["indicators"]["quote"][0]["close"] if c]
+    return (closes[-1] / closes[-2] - 1) * 100.0 if len(closes) > 1 else None
+
+
+def us_line(fetch: Any = None, now: float | None = None) -> str:
+    """'Nasdaq +0.63% · Dow -0.20%', kept for 15 minutes; a failed download shows 'not available' and never stops the page."""
+    now = time.time() if now is None else now
+    if _US["text"] and now - _US["at"] < 900:
+        return _US["text"]
+    parts = []
+    for name, symbol in US_INDICES:
+        try:
+            change = (fetch or _us_close)(symbol)
+        except Exception:                                  # noqa: BLE001 - no internet, or the site refused
+            change = None
+        parts.append(f"{name} {change:+.2f}%" if change is not None else f"{name} not available")
+    _US.update(at=now, text=" · ".join(parts))
+    return _US["text"]
+
+
+def morning(context: dict[str, Any] | None, rows: list[dict[str, Any]], us: str) -> list[str]:
+    """The 9:00 checklist, for information only: US close, India VIX, advances / declines. (GIFT Nifty has no free price source.)"""
+    ctx = context or {}
+    vix = _f(ctx.get("vix"))
+    changes = [c for c in (_f(r.get("from_prev_close_pct")) for r in rows) if c is not None]
+    lines = [f"US last close: {us}"]
+    lines.append(f"India VIX: {vix:.1f} ({'above 15: wider swings' if vix > 15 else 'below 15: calmer'})" if vix is not None else "India VIX: from 09:15")
+    lines.append(f"F&O stocks: {sum(c > 0 for c in changes)} up / {sum(c < 0 for c in changes)} down" if changes else "Advances / declines: from 09:15")
+    return lines
+
+
 def payload(root: Path = ROOT) -> dict[str, Any]:
     context = None
     try:
@@ -95,6 +136,7 @@ def payload(root: Path = ROOT) -> dict[str, Any]:
     except Exception:                                      # noqa: BLE001
         pass
     out = compute(context, rows, flow)
+    out["morning"] = morning(context, rows if context else [], us_line())        # without today's context the movement rows are yesterday's
     out["as_of"] = (context or {}).get("time", "")
     return out
 
@@ -103,9 +145,10 @@ MOOD_WIDGET_HTML = """
 <div id="aplus-mood" style="position:fixed;left:12px;bottom:12px;z-index:9998;background:#121a2d;border:1px solid #27334d;border-radius:12px;padding:8px 12px;font:600 13px system-ui,sans-serif;color:#e7eefc;box-shadow:0 4px 18px rgba(0,0,0,.45);max-width:300px;cursor:pointer">
 <div style="display:flex;align-items:center;gap:8px"><span style="color:#8ea0bd">Market mood</span><b id="aplus-mood-label">...</b><span id="aplus-mood-score" style="margin-left:auto;font-weight:800">-</span></div>
 <div style="height:8px;border-radius:6px;margin-top:6px;background:linear-gradient(90deg,#ff6363,#f5b942 50%,#2ecc71);position:relative"><div id="aplus-mood-pin" style="position:absolute;top:-3px;width:4px;height:14px;background:#fff;border-radius:2px;left:50%"></div></div>
+<div id="aplus-mood-morning" style="margin-top:6px;font-weight:500;font-size:11px;color:#c7d5f2"></div>
 <div id="aplus-mood-detail" style="display:none;margin-top:8px;font-weight:500;font-size:12px;color:#8ea0bd"></div></div>
 <script>(function(){var box=document.getElementById('aplus-mood');if(!box)return;
-function load(){fetch('/api/market-mood',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(!d.ok){document.getElementById('aplus-mood-label').textContent='no data';return}
+function load(){fetch('/api/market-mood',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){document.getElementById('aplus-mood-morning').innerHTML=(d.morning||[]).join('<br>');if(!d.ok){document.getElementById('aplus-mood-label').textContent='no data';return}
 document.getElementById('aplus-mood-label').textContent=d.label;document.getElementById('aplus-mood-score').textContent=d.score+'/100';document.getElementById('aplus-mood-pin').style.left='calc('+d.score+'% - 2px)';
 document.getElementById('aplus-mood-label').style.color=d.score<40?'#ff6363':d.score<60?'#f5b942':'#2ecc71';
 document.getElementById('aplus-mood-detail').innerHTML=d.parts.map(function(p){return '<div style="display:flex;justify-content:space-between;gap:8px"><span>'+p.name+' <small>('+p.weight+'%)</small></span><span style="color:#e7eefc">'+p.text+'</span></div>'}).join('')+'<div style="margin-top:4px;font-size:11px">0 = very bearish, 100 = very bullish. Today so far, not a forecast.</div>'}).catch(function(){})}

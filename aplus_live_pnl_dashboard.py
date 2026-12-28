@@ -198,7 +198,7 @@ def _trade_scan(t):
     keys = ("entry_reason", "setup_family", "selection_tier", "pivot_state", "tr_scans_names", "tr_scans_against_names", "tr_aligned_5m", "tr_aligned_15m",
             "tr_aligned_daily", "tr_all_aligned", "ms_trend", "ms_bos", "ms_choch", "chop_state", "kl_level", "ctx_done_move_pct", "ctx_range_pos", "ctx_last15_pct",
             "ctx_vs_vwap_pct", "ctx_fading", "underlying_entry", "underlying_stop", "underlying_target1", "confirm5", "confirm5_pct", "day_entry_rank", "oc_k_spread_pct",
-            "oc_iv_rank", "oc_k_move_for_10", "sp_frac", "sp_sector", "breadth_tag", "nt_verdict", "rule_nifty_pct_open")
+            "oc_iv_rank", "oc_k_move_for_10", "sp_frac", "sp_sector", "breadth_tag", "nt_verdict", "rule_nifty_pct_open", "cs_last", "cs_story", "cs_pv")
     out = {k: g(k) for k in keys if g(k) is not None}
     if isinstance(out.get("entry_reason"), str):
         out["entry_reason"] = out["entry_reason"][:400]
@@ -735,6 +735,8 @@ function scanRow(x){
  if(s.confirm5)e+=chip("5-min check: "+s.confirm5+(s.confirm5_pct!=null?" ("+sgn(s.confirm5_pct)+")":""),s.confirm5==="HELD"?"g":"r");
  if(s.setup_family)e+=chip(String(s.setup_family).split("_").join(" ")+(s.selection_tier?" / "+String(s.selection_tier).split("_").join(" "):""),"n");
  if(s.pivot_state)e+=chip("Pivot "+String(s.pivot_state).split("_").join(" "),"n");
+ if(s.cs_pv)e+=chip("At entry: "+s.cs_pv,"n");
+ if(s.cs_last)e+=chip("Candle at entry: "+String(s.cs_last).split("_").join(" ").toLowerCase()+(s.cs_story?" &middot; last few: "+String(s.cs_story).split("_").join(" ").toLowerCase():""),"n");
  if(s.day_entry_rank!=null)e+=chip("Entry #"+s.day_entry_rank+" of the day","n");
  if(s.tr_all_aligned!=null)e+=chip("5m/15m/daily "+(String(s.tr_all_aligned).toLowerCase()==="true"?"aligned":"not all aligned"),String(s.tr_all_aligned).toLowerCase()==="true"?"g":"y");
  if(s.tr_scans_names)e+=chip("Scans for: "+s.tr_scans_names,"g");

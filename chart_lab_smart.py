@@ -26,6 +26,19 @@ var SM={on:Object.assign({fvg:true,ob:false,bos:false,liq:false,sr:false,lvl:fal
 function smT(t){if(t&&typeof t==="object"&&t.year)return t.year+"-"+("0"+t.month).slice(-2)+"-"+("0"+t.day).slice(-2);return t}
 function smPiv(cs,k,L,R){var i=k-R;if(i-L<0)return null;var hi=true,lo=true;for(var j=i-L;j<=i+R;j++){if(j===i)continue;if(cs[j].h>cs[i].h||(j<i&&cs[j].h===cs[i].h))hi=false;if(cs[j].l<cs[i].l||(j<i&&cs[j].l===cs[i].l))lo=false}return {i:i,hi:hi,lo:lo}}
 function smFmt(v){var a=Math.abs(v);return (v<0?"-":"+")+(a>=1e6?(a/1e6).toFixed(1)+"M":a>=1e3?(a/1e3).toFixed(0)+"K":Math.round(a))}
+// the one-candle shapes; [label, points up?] or null. "Trend" is the close against six candles earlier.
+function smCandle(cs,i){var x=cs[i],y=cs[i-1],body=Math.abs(x.c-x.o),rg=x.h-x.l;if(!y||rg<=0)return null;var uw=x.h-Math.max(x.c,x.o),lw=Math.min(x.c,x.o)-x.l,br=body/rg,green=x.c>x.o,
+ w=cs.slice(Math.max(0,i-10),i),avg=w.reduce(function(a,q){return a+Math.abs(q.c-q.o)},0)/w.length,fell=x.c<cs[Math.max(0,i-6)].c;
+ if(br>=.9&&body>=avg)return ["Marubozu",green];
+ if(br>=.6&&body>=1.8*avg)return [green?"Big green":"Big red",green];
+ if(br<=.1){if(lw>=.6*rg&&uw<=.1*rg)return ["Dragonfly doji",true];if(uw>=.6*rg&&lw<=.1*rg)return ["Gravestone doji",false]}
+ if(y.c<y.o&&green&&x.o<=y.c&&x.c>=y.o)return ["Engulf",true];if(y.c>y.o&&!green&&x.o>=y.c&&x.c<=y.o)return ["Engulf",false];
+ if(br<=.1)return ["Doji",fell];
+ if(br<=.35){if(lw>=2*body&&uw<=.15*rg)return [fell?"Hammer":"Hanging man",fell];if(uw>=2*body&&lw<=.15*rg)return [fell?"Inv. hammer":"Shooting star",fell];if(uw>=.3*rg&&lw>=.3*rg)return ["Spinning top",fell]}
+ return null}
+function smPV(cs){var n=cs.length;if(n<6||cs[n-6].day!==cs[n-1].day&&typeof cs[n-1].t!=="string")return "";var v=function(a){return a.reduce(function(s,x){return s+x.v},0)},move=(cs[n-1].c/cs[n-4].c-1)*100,before=v(cs.slice(n-6,n-3)),ratio=before?v(cs.slice(n-3))/before:1;
+ if(Math.abs(move)<=.15||(ratio>=.85&&ratio<=1.15))return "no clear price / volume reading";
+ return "last 3 candles: price "+(move>0?"up":"down")+", volume "+(ratio>1?"up":"down")+" (textbook: "+(move>0?(ratio>1?"trend has support":"rally tiring"):(ratio>1?"sellers in control":"selling drying up"))+"; no edge in testing)"}
 function smAnalyze(cs,daily){var n=cs.length,o={fvg:[],ob:[],ev:[],liq:[],lvl:[],vp:null,pat:[],of:[],note:""};if(n<8)return o;
  for(var i=2;i<n;i++){var a=cs[i-2],b=cs[i-1],c=cs[i];
   if(c.l>a.h&&(c.l-a.h)/c.c>=.0004){var z={up:true,t:b.t,lo:a.h,hi:c.l,i:i-1,end:null,ei:-1};for(var j=i+1;j<n;j++)if(cs[j].l<=z.lo){z.end=cs[j].t;z.ei=j;break}o.fvg.push(z)}
@@ -61,11 +74,7 @@ function smAnalyze(cs,daily){var n=cs.length,o={fvg:[],ob:[],ev:[],liq:[],lvl:[]
   var tot=bins.reduce(function(p,q){return p+q},0),poc=0;bins.forEach(function(v,i){if(v>bins[poc])poc=i});var a1=poc,b1=poc,acc=bins[poc];
   while(acc<.7*tot&&(a1>0||b1<B-1)){var up1=b1<B-1?bins[b1+1]:-1,dn1=a1>0?bins[a1-1]:-1;if(up1>=dn1){b1++;acc+=bins[b1]}else{a1--;acc+=bins[a1]}}
   o.vp={lo:lo,st:st,bins:bins,poc:poc,val:lo+a1*st,vah:lo+(b1+1)*st,max:bins[poc]}}
- for(var p=Math.max(1,n-80);p<n;p++){var x=cs[p],y=cs[p-1],body=Math.abs(x.c-x.o),rg=x.h-x.l||1e-9,uw=x.h-Math.max(x.c,x.o),lw=Math.min(x.c,x.o)-x.l;
-  if(y.c<y.o&&x.c>x.o&&x.o<=y.c&&x.c>=y.o)o.pat.push({t:x.t,up:true,text:"Engulf"});
-  else if(y.c>y.o&&x.c<x.o&&x.o>=y.c&&x.c<=y.o)o.pat.push({t:x.t,up:false,text:"Engulf"});
-  else if(body/rg<.35&&lw>=2*body&&uw<=.3*rg&&body>0)o.pat.push({t:x.t,up:true,text:"Hammer"});
-  else if(body/rg<.35&&uw>=2*body&&lw<=.3*rg&&body>0)o.pat.push({t:x.t,up:false,text:"Star"})}
+ for(var p=Math.max(1,n-80);p<n;p++){var k0=smCandle(cs,p);if(k0)o.pat.push({t:cs[p].t,up:k0[1],text:k0[0]})}
  var d=S.delta;if(d&&d.bars&&d.bars.length&&S.tf!=="1d"){var dur=DUR[S.tf],bk={};d.bars.forEach(function(b){var t=b.t-(b.t%dur);bk[t]=(bk[t]||0)+b.delta});var arr=cs.map(function(x){return bk[tnum(x.t)]}).filter(function(v){return v!=null}).map(Math.abs).sort(function(a,b){return a-b});
   if(arr.length>=10){var thr=arr[Math.floor(arr.length*.92)];cs.forEach(function(x){var v=bk[tnum(x.t)];if(v!=null&&Math.abs(v)>=thr&&thr>0)o.of.push({t:x.t,v:v})})}}
  var last=cs[n-1].c,bits=[];var ev=o.evAll[o.evAll.length-1];
@@ -75,7 +84,7 @@ function smAnalyze(cs,daily){var n=cs.length,o={fvg:[],ob:[],ev:[],liq:[],lvl:[]
  if(below)bits.push("nearest open "+(below.z.up?"bull ":"bear ")+below.k+" below "+below.z.lo.toFixed(2)+"-"+below.z.hi.toFixed(2));if(above)bits.push("above "+(above.z.up?"bull ":"bear ")+above.k+" "+above.z.lo.toFixed(2)+"-"+above.z.hi.toFixed(2));
  var rs=o.sr.filter(function(z){return z.res})[0],ss=o.sr.filter(function(z){return !z.res})[0];if(ss)bits.push("support "+ss.lo.toFixed(2)+"-"+ss.hi.toFixed(2)+" ("+ss.n+" touches)");if(rs)bits.push("resistance "+rs.lo.toFixed(2)+"-"+rs.hi.toFixed(2)+" ("+rs.n+" touches)");
  if(o.liq.length)bits.push(o.liq.length+" untaken liquidity level(s)");if(o.dayHL)bits.push("today high "+o.dayHL.hi.toFixed(2)+" at "+o.dayHL.hiT+", low "+o.dayHL.lo.toFixed(2)+" at "+o.dayHL.loT);if(o.vp)bits.push("today POC "+(o.vp.lo+(o.vp.poc+.5)*o.vp.st).toFixed(2));
- o.note=bits.join(" · ");return o}
+ var pv=smPV(cs);if(pv)bits.unshift(pv);o.note=bits.join(" · ");return o}
 function smWhen(t){return typeof t==="string"?t:new Date(t*1000).toISOString().slice(11,16)}
 function smKey(){var cs=S.data[S.tf]||[],last=cs.length?cs[cs.length-1]:{};return [S.sym,S.tf,cs.length,last.c,S.delta?S.delta.bars.length:0].join("|")}
 function smMarkers(){if(!S.candle||SM.mkFor===S.candle)return;SM.mkFor=S.candle;var A=SM.an,m=[];if(!A)return;

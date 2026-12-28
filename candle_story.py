@@ -325,6 +325,18 @@ def load(root: Path, day: str) -> dict[str, Any] | None:
     return d if d and d.get("day") == day else None
 
 
+def price_volume(candles: list[dict[str, Any]]) -> str:
+    """The last three candles against the three before: did price and volume rise or fall? '' when neither moved clearly. Information only (no edge found in testing)."""
+    if len(candles) < 6 or not candles[-4]["c"]:
+        return ""
+    move = (candles[-1]["c"] / candles[-4]["c"] - 1) * 100
+    before = sum(c["v"] for c in candles[-6:-3])
+    ratio = sum(c["v"] for c in candles[-3:]) / before if before else 1.0
+    if abs(move) <= 0.15 or 0.85 <= ratio <= 1.15:
+        return ""
+    return f"price {'up' if move > 0 else 'down'}, volume {'up' if ratio > 1 else 'down'}"
+
+
 def tags(symbol: str, direction: str, now: datetime, root: Path = ROOT) -> dict[str, Any]:
     try:
         d = load(root, now.date().isoformat())
@@ -337,7 +349,8 @@ def tags(symbol: str, direction: str, now: datetime, root: Path = ROOT) -> dict[
         prev_v = [c["v"] for c in s["candles"][-1 - LOOK:-1]]
         vol_x = round(last["v"] / (sum(prev_v) / len(prev_v)), 2) if prev_v and sum(prev_v) > 0 else None
         return {"cs_last": s["last"], "cs_story": story, "cs_with": sign * direction_of(story), "cs_vol_x": vol_x, "cs_delta_dir": round(sign * last["d"], 2),
-                "cs_last3": "|".join(c["lab"] for c in s["candles"][-3:])}
+                "cs_last3": "|".join(c["lab"] for c in s["candles"][-3:]),
+                "cs_pv": price_volume(s["candles"])}
     except Exception:                                      # noqa: BLE001 - a shadow tag must never break an entry
         return {}
 
