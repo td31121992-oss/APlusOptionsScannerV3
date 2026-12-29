@@ -4,8 +4,9 @@
 
 For each stock/direction in data/missed_opportunities/<day>/signals.csv this fetches the 5-minute candles of the
 near-month ATM and next-OTM option from Dhan (one read-only call each, ~1.4 calls/s), assumes entry at the first
-candle after the signal plus 1%, and records best / worst / close return, when +30% was first reached and whether
-a 25% stop would have been hit first. Writes option_returns.json and option_returns.md next to the day's report.
+candle after the signal plus 1%, and records best / worst / close return, when +30% was first reached, whether
+a 25% stop would have been hit first, and option MFE over the first 5 / 15 / 30 minutes after the modeled entry.
+Writes option_returns.json and option_returns.md next to the day's report.
 These are best-case, hindsight numbers - not achievable P&L.
 """
 
@@ -36,6 +37,10 @@ def option_metrics(candles: list[dict], ready_minute: int, target: float = 0.30,
     rest = after[1:]
     best = max(c["high"] for c in rest) / entry - 1
     worst = min(c["low"] for c in rest) / entry - 1
+    horizon_mfe: dict[str, float | None] = {}
+    for minutes in (5, 15, 30):
+        window = rest[: minutes // 5]
+        horizon_mfe[f"mfe_{minutes}m_pct"] = round((max(c["high"] for c in window) / entry - 1) * 100, 1) if window else None
     t_hit, stop_first = None, None
     for c in rest:
         if c["low"] <= entry * (1 - stop) and t_hit is None:
@@ -44,7 +49,7 @@ def option_metrics(candles: list[dict], ready_minute: int, target: float = 0.30,
             t_hit = c["minute"]
             stop_first = bool(stop_first)
             break
-    return {"entry": round(entry, 2), "best": round(best * 100, 1), "worst": round(worst * 100, 1),
+    return {"entry": round(entry, 2), "best": round(best * 100, 1), "worst": round(worst * 100, 1), **horizon_mfe,
             "close": round((rest[-1]["close"] / entry - 1) * 100, 1),
             "t_target": f"{t_hit // 60:02d}:{t_hit % 60:02d}" if t_hit is not None else "", "stop_first": stop_first}
 
@@ -74,11 +79,17 @@ def render(day: str, rows: list[dict]) -> str:
     for r in rows:
         if r["kind"] == "ATM":
             by_fate[r["fate"].split(":")[0]].append(r)
-    lines += ["", "## ATM by decision at the time", "", "| fate | n | reached +30% | median best | median close |", "|---|---:|---:|---:|---:|"]
+    lines += ["", "## ATM option MFE by decision at the time", "",
+              "MFE horizons start after modeled option entry: the first 5-minute candle after the signal, plus 1%.",
+              "| fate | n | median MFE +5m | median MFE +15m | median MFE +30m | reached +10% by +30m |",
+              "|---|---:|---:|---:|---:|---:|"]
     for fate, v in sorted(by_fate.items(), key=lambda kv: -len(kv[1])):
-        b, c = sorted(r["best"] for r in v), sorted(r["close"] for r in v)
-        lines.append(f"| {fate} | {len(v)} | {sum(r['best'] >= 30 for r in v)} ({sum(r['best'] >= 30 for r in v) * 100 // len(v)}%) | "
-                     f"{b[len(b) // 2]:+.0f}% | {c[len(c) // 2]:+.0f}% |")
+        medians = []
+        for field in ("mfe_5m_pct", "mfe_15m_pct", "mfe_30m_pct"):
+            values = sorted(float(r[field]) for r in v if r.get(field) is not None)
+            medians.append(f"{values[len(values) // 2]:+.1f}%" if values else "-")
+        hit10_30 = sum(1 for r in v if r.get("mfe_30m_pct") is not None and float(r["mfe_30m_pct"]) >= 10)
+        lines.append(f"| {fate} | {len(v)} | {medians[0]} | {medians[1]} | {medians[2]} | {hit10_30} |")
     top = sorted((r for r in rows if r["kind"] == "ATM"), key=lambda r: -r["best"])[:12]
     lines += ["", "## Best ATM options", "", "| symbol | dir | ready | strike | best | worst | close | +30% at | fate |", "|---|---|---|---|---:|---:|---:|---|---|"]
     lines += [f"| {r['symbol']} | {r['dir'][:4]} | {r['ready']} | {r['strike']:g} | {r['best']:+.0f}% | {r['worst']:+.0f}% | "

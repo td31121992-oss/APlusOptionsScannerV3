@@ -29,6 +29,10 @@ chosen from:
                      quiet_block = RVOL below 1.0 (a quiet opening: 193 trades lost Rs 164,681 in the study); rvol3_block = RVOL below 3 (only "stocks in play" kept: 64 trades, +Rs 48,191).
                      The opening bars come from data/cache/rvol_first_bars.json (Sep-Nov history) plus each day's stored candle file; None when the history is too short.
 
+    dx_fvg_dir / dx_fvg_open_count / dx_candle_pattern / dx_candle_pattern_time / dx_fvg_candle_confirm
+                     direction-aligned Chart Lab FVG and candle-pattern snapshot at entry, calculated from completed 5-minute candles reconstructed from the recorded minute bars.
+                     The FVG must still be open; the candle must be a Chart Lab pattern in the trade's direction within the last 3 completed candles. These tags are shadow-only.
+
 Nothing here blocks anything; shadow_scoreboard.py lists them as rules ("would block") and the registry date gives the forward-only evidence.
 """
 
@@ -339,6 +343,8 @@ def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     out.update(reversal_shadow.tags(trade, ticks, root))
     import ob_exit_shadow
     out.update(ob_exit_shadow.tags(trade, ticks, root))
+    import fvg_candle_shadow
+    out.update(fvg_candle_shadow.tags(trade, root))
     return out
 
 
