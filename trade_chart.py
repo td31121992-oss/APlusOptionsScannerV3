@@ -59,6 +59,35 @@ def levels(t: dict[str, Any]) -> dict[str, Any]:
     return {"option": [{"name": n, "price": p} for n, p in opt if p > 0], "stock": [{"name": n, "price": p} for n, p in stk if p > 0]}
 
 
+def recorded_candles(path: Path, day: str) -> list[dict[str, Any]]:
+    """5-minute candles from a recorder's tick file (columns ts, ltp). Used when Upstox refuses a chart request, so it costs no requests. Empty when nothing is recorded."""
+    import csv
+    import gzip
+
+    bars: dict[int, dict[str, Any]] = {}
+    midnight = int(datetime.fromisoformat(f"{day}T00:00:00+05:30").timestamp())
+    try:
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                stamp = str(row.get("ts") or "")
+                clock = stamp[11:16] if "T" in stamp else stamp[:5]
+                try:
+                    minute, price = int(clock[:2]) * 60 + int(clock[3:5]), float(row["ltp"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if not 555 <= minute < 930 or price <= 0:
+                    continue
+                start = midnight + (minute - minute % 5) * 60 + 19800
+                bar = bars.get(start)
+                if bar is None:
+                    bars[start] = {"t": start, "o": price, "h": price, "l": price, "c": price}
+                else:
+                    bar.update(h=max(bar["h"], price), l=min(bar["l"], price), c=price)
+    except (OSError, EOFError):                             # a file still being written is read as far as it goes
+        pass
+    return [bars[k] for k in sorted(bars)]
+
+
 def _candles(security_id: int, segment: str, instrument: str, day: str) -> list[dict[str, Any]]:
     import requests
     from dotenv import load_dotenv
@@ -121,7 +150,8 @@ def _five_history(security_id: int, day: str, timeout: float = 25) -> tuple[dict
     from core import market_data
 
     if market_data.upstox_only():
-        d, ok = market_data.chart_call("charts/intraday", body) or {}, True
+        d = market_data.chart_call("charts/intraday", body) or {}
+        ok = bool(d)
     else:
         r = requests.post("https://api.dhan.co/v2/charts/intraday", headers=_headers(), timeout=timeout, json=body)
         d, ok = (r.json() or {}) if r.status_code == 200 else {}, r.status_code == 200
@@ -139,7 +169,8 @@ def _five_history(security_id: int, day: str, timeout: float = 25) -> tuple[dict
             out["v"].append(float((d.get("volume") or [0] * len(d["close"]))[i] or 0))
             out["m"].append(when.hour * 60 + when.minute)
     res = (out, start)
-    _HIST[key] = (time.time(), res)
+    if ok:
+        _HIST[key] = (time.time(), res)
     return res
 
 
@@ -157,7 +188,8 @@ def _daily_history(security_id: int, day: str, timeout: float = 25) -> dict[str,
     from core import market_data
 
     if market_data.upstox_only():
-        d, ok = market_data.chart_call("charts/historical", body) or {}, True
+        d = market_data.chart_call("charts/historical", body) or {}
+        ok = bool(d)
     else:
         r = requests.post("https://api.dhan.co/v2/charts/historical", headers=_headers(), timeout=timeout, json=body)
         d, ok = (r.json() or {}) if r.status_code == 200 else {}, r.status_code == 200
@@ -171,7 +203,8 @@ def _daily_history(security_id: int, day: str, timeout: float = 25) -> dict[str,
             out["l"].append(float(d["low"][i]))
             out["c"].append(float(d["close"][i]))
             out["v"].append(float((d.get("volume") or [0] * len(d["close"]))[i] or 0))
-    _HIST[key] = (time.time(), out)
+    if ok:
+        _HIST[key] = (time.time(), out)                     # a refused request is not remembered as "no history"
     return out
 
 
@@ -214,6 +247,11 @@ def payload(trade_id: str, root: Path = ROOT) -> dict[str, Any]:
             option = _candles(int(float(t["option_security_id"])), "NSE_FNO", "OPTSTK", day)
     except Exception as exc:                                # noqa: BLE001
         error = type(exc).__name__
+    if not stock and symbol:                                # Upstox gave nothing (e.g. the request limit): draw from the recorded ticks
+        stock = recorded_candles(root / "data" / "ticks" / day / f"{symbol}.csv.gz", day)
+    if not option and t.get("option_security_id"):
+        found = sorted((root / "data" / "option_ticks" / day).glob(f"{int(float(t['option_security_id']))}_*.csv.gz"))
+        option = recorded_candles(found[0], day) if found else []
     stock_marks: list[dict[str, Any]] = []
     try:
         import stock_chart

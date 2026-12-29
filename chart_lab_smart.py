@@ -39,6 +39,10 @@ function smCandle(cs,i){var x=cs[i],y=cs[i-1],body=Math.abs(x.c-x.o),rg=x.h-x.l;
 function smPV(cs){var n=cs.length;if(n<6||cs[n-6].day!==cs[n-1].day&&typeof cs[n-1].t!=="string")return "";var v=function(a){return a.reduce(function(s,x){return s+x.v},0)},move=(cs[n-1].c/cs[n-4].c-1)*100,before=v(cs.slice(n-6,n-3)),ratio=before?v(cs.slice(n-3))/before:1;
  if(Math.abs(move)<=.15||(ratio>=.85&&ratio<=1.15))return "no clear price / volume reading";
  return "last 3 candles: price "+(move>0?"up":"down")+", volume "+(ratio>1?"up":"down")+" (textbook: "+(move>0?(ratio>1?"trend has support":"rally tiring"):(ratio>1?"sellers in control":"selling drying up"))+"; no edge in testing)"}
+// when an order block could first be known: the close of the candle that broke the swing level (the box itself is drawn back at an earlier candle)
+function smKnown(cs,k){var t=cs[k].t;if(typeof t==="string")return t;var step=0;for(var i=1;i<cs.length;i++){var d=cs[i].t-cs[i-1].t;if(d>0&&(!step||d<step))step=d}
+ var at=new Date((t+step)*1000).toISOString(),day=new Date(cs[cs.length-1].t*1000).toISOString().slice(0,10);
+ return (at.slice(0,10)===day?"":at.slice(8,10)+"/"+at.slice(5,7)+" ")+at.slice(11,16)+(k===cs.length-1?" (candle still forming)":"")}
 function smAnalyze(cs,daily){var n=cs.length,o={fvg:[],ob:[],ev:[],liq:[],lvl:[],vp:null,pat:[],of:[],note:""};if(n<8)return o;
  for(var i=2;i<n;i++){var a=cs[i-2],b=cs[i-1],c=cs[i];
   if(c.l>a.h&&(c.l-a.h)/c.c>=.0004){var z={up:true,t:b.t,lo:a.h,hi:c.l,i:i-1,end:null,ei:-1};for(var j=i+1;j<n;j++)if(cs[j].l<=z.lo){z.end=cs[j].t;z.ei=j;break}o.fvg.push(z)}
@@ -49,10 +53,10 @@ function smAnalyze(cs,daily){var n=cs.length,o={fvg:[],ob:[],ev:[],liq:[],lvl:[]
   var c2=cs[k].c;
   if(lastH&&!lastH.br&&c2>lastH.p){lastH.br=true;o.ev.push({kind:trend===-1?"CHoCH":"BOS",up:true,i0:lastH.i,i:k,p:lastH.p});trend=1;
    var s0=lastL?lastL.i:Math.max(0,lastH.i-8),best=-1;for(var m=s0;m<k;m++)if(cs[m].c<cs[m].o&&(best<0||cs[m].l<=cs[best].l))best=m;
-   if(best>=0){var ob={up:true,t:cs[best].t,lo:cs[best].l,hi:cs[best].h,i:best,end:null};for(var q=k+1;q<n;q++)if(cs[q].c<ob.lo){ob.end=cs[q].t;break}o.ob.push(ob)}}
+   if(best>=0){var ob={up:true,t:cs[best].t,lo:cs[best].l,hi:cs[best].h,i:best,end:null,known:smKnown(cs,k)};for(var q=k+1;q<n;q++)if(cs[q].c<ob.lo){ob.end=cs[q].t;break}o.ob.push(ob)}}
   if(lastL&&!lastL.br&&c2<lastL.p){lastL.br=true;o.ev.push({kind:trend===1?"CHoCH":"BOS",up:false,i0:lastL.i,i:k,p:lastL.p});trend=-1;
    var s1=lastH?lastH.i:Math.max(0,lastL.i-8),bst=-1;for(var m2=s1;m2<k;m2++)if(cs[m2].c>cs[m2].o&&(bst<0||cs[m2].h>=cs[bst].h))bst=m2;
-   if(bst>=0){var ob2={up:false,t:cs[bst].t,lo:cs[bst].l,hi:cs[bst].h,i:bst,end:null};for(var q2=k+1;q2<n;q2++)if(cs[q2].c>ob2.hi){ob2.end=cs[q2].t;break}o.ob.push(ob2)}}}
+   if(bst>=0){var ob2={up:false,t:cs[bst].t,lo:cs[bst].l,hi:cs[bst].h,i:bst,end:null,known:smKnown(cs,k)};for(var q2=k+1;q2<n;q2++)if(cs[q2].c>ob2.hi){ob2.end=cs[q2].t;break}o.ob.push(ob2)}}}
  o.ob=o.ob.slice(-8);o.evAll=o.ev;o.ev=o.ev.slice(-8);o.trend=trend;
  [[ph,true],[pl,false]].forEach(function(z){var L=z[0],up=z[1],found=[];for(var a=0;a<L.length;a++)for(var b=a+1;b<L.length;b++){if(L[b].i-L[a].i<3)continue;var lv=up?Math.max(L[a].p,L[b].p):Math.min(L[a].p,L[b].p);if(Math.abs(L[a].p-L[b].p)/L[a].p>.0008)continue;
    var swept=false;for(var j3=L[b].i+1;j3<n;j3++)if(up?cs[j3].h>lv:cs[j3].l<lv){swept=true;break}if(!swept)found.push({up:up,t:cs[L[a].i].t,p:lv,label:up?"EQH":"EQL"})}
@@ -107,7 +111,7 @@ function smRedraw(){var main=S.main,cd=S.candle,cs=S.data[S.tf];if(!main||!cd||!
  function box(t1,lo,hi,t2,fill,stroke,label,dash){var xa=X(t1),xb=t2==null?RR:X(t2),ya=Y(hi),yb=Y(lo);if(xa==null||xb==null||ya==null||yb==null)return;xa=Math.max(0,xa);xb=Math.min(RR,xb);if(xb<=xa)return;x.fillStyle=fill;x.fillRect(xa,ya,xb-xa,Math.max(1,yb-ya));x.strokeStyle=stroke;x.lineWidth=1;x.setLineDash(dash||[]);x.strokeRect(xa+.5,ya+.5,xb-xa,Math.max(1,yb-ya));x.setLineDash([]);if(label)tag(label,xa+4,ya+10,stroke,"l")}
  function hl(p,t1,col,label,dash){var y=Y(p);if(y==null||y<0||y>h)return;var xa=t1==null?0:Math.max(0,X(t1));x.strokeStyle=col;x.lineWidth=1;x.setLineDash(dash||[5,4]);x.beginPath();x.moveTo(xa,y+.5);x.lineTo(RR,y+.5);x.stroke();x.setLineDash([]);if(label)tag(label+" "+p.toFixed(2),RR-4,y-11,col,"r")}
  if(SM.on.fvg)A.fvg.forEach(function(z){var done=z.ei>=0,c=z.up?"46,204,113":"255,99,99";box(z.t,z.lo,z.hi,z.end,"rgba("+c+","+(done?.07:.20)+")","rgba("+c+","+(done?.35:.9)+")",z.up?"FVG":"FVG",done?[2,3]:[])});
- if(SM.on.ob)A.ob.forEach(function(z){var done=!!z.end,c=z.up?"76,141,255":"192,132,252";box(z.t,z.lo,z.hi,z.end,"rgba("+c+","+(done?.08:.24)+")","rgba("+c+","+(done?.4:1)+")",z.up?"OB bull":"OB bear",done?[2,3]:[])});
+ if(SM.on.ob)A.ob.forEach(function(z){var done=!!z.end,c=z.up?"76,141,255":"192,132,252";box(z.t,z.lo,z.hi,z.end,"rgba("+c+","+(done?.08:.24)+")","rgba("+c+","+(done?.4:1)+")",(z.up?"OB bull":"OB bear")+", known "+z.known,done?[2,3]:[])});
  if(SM.on.bos)A.ev.forEach(function(e){var y=Y(e.p),xa=X(cs[e.i0].t),xb=X(cs[e.i].t);if(y==null||xa==null||xb==null)return;var col=e.up?"#2ecc71":"#ff6363";x.strokeStyle=col;x.lineWidth=1;x.setLineDash([6,3]);x.beginPath();x.moveTo(Math.max(0,xa),y+.5);x.lineTo(Math.min(RR,xb),y+.5);x.stroke();x.setLineDash([]);
   if(xb>0&&xb<RR){tag(e.kind,(Math.max(0,xa)+Math.min(RR,xb))/2,e.up?y-12:y+12,col,"c")}});
  if(SM.on.sr)A.sr.forEach(function(z){var c=z.res?"255,99,99":"46,204,113",a=Math.min(.32,.10+.05*z.n);box(z.t,z.lo,z.hi,null,"rgba("+c+","+a+")","rgba("+c+",.85)",(z.res?"R x":"S x")+z.n)});
