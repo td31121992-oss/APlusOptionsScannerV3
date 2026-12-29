@@ -52,6 +52,11 @@ def make(prices, **kw):
 
 class FastMonitorTests(unittest.TestCase):
     def test_settings(self):
+        saved = mock.patch.dict(os.environ)                          # the .env may set its own values; this test is about the defaults
+        saved.start()
+        self.addCleanup(saved.stop)
+        os.environ.pop("APLUS_FAST_MONITOR", None)
+        os.environ.pop("APLUS_FAST_MONITOR_SECONDS", None)
         self.assertTrue(fm.enabled())
         with mock.patch.dict(os.environ, {"APLUS_FAST_MONITOR": "off"}):
             self.assertFalse(fm.enabled())
