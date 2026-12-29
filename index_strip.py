@@ -29,7 +29,8 @@ SECTORS = [(29, "NIFTY IT"), (14, "NIFTY AUTO"), (32, "PHARMA"), (28, "FMCG"), (
 ALL = MAIN + SECTORS
 NAMES = dict(ALL)
 _QUOTE_TTL = 6.0
-_state: dict[str, Any] = {"quote": None, "quote_at": 0.0, "prev": None, "prev_day": "", "prev_thread": None, "error": ""}
+_PREV_FAIL_COOLDOWN_S = 120.0
+_state: dict[str, Any] = {"quote": None, "quote_at": 0.0, "prev": None, "prev_day": "", "prev_thread": None, "prev_fail_at": 0.0, "error": ""}
 _lock = threading.Lock()
 
 
@@ -83,6 +84,7 @@ def _fetch_prev_closes(root: Path) -> dict[int, float]:
     headers = _headers(root)
     today = datetime.now(IST).date()
     out: dict[int, float] = {}
+    consecutive_empty = 0
     for sid, _ in ALL:
         try:
             body = {"securityId": str(sid), "exchangeSegment": SEGMENT, "instrument": "INDEX", "expiryCode": 0, "oi": False,
@@ -98,7 +100,13 @@ def _fetch_prev_closes(root: Path) -> dict[int, float]:
                     best = _f(c)
             if best > 0:
                 out[sid] = best
+                consecutive_empty = 0
+            else:
+                consecutive_empty += 1
+                if upstox and consecutive_empty >= 3 and not out:
+                    break
         except Exception:                                   # noqa: BLE001 - one index failing must not stop the rest
+            consecutive_empty += 1
             continue
         time.sleep(0.4)
     return out
@@ -130,6 +138,8 @@ def _ensure_prev(root: Path, today: str, fetch: Callable[[Path], dict[int, float
         th = _state.get("prev_thread")
         if th is not None and th.is_alive():
             return None
+        if time.monotonic() - float(_state.get("prev_fail_at") or 0.0) < _PREV_FAIL_COOLDOWN_S:
+            return None
 
         def work() -> None:
             try:
@@ -139,9 +149,13 @@ def _ensure_prev(root: Path, today: str, fetch: Callable[[Path], dict[int, float
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text(json.dumps({"day": today, "closes": {str(k): v for k, v in closes.items()}}), encoding="utf-8")
                     with _lock:
-                        _state["prev"], _state["prev_day"] = closes, today
+                        _state["prev"], _state["prev_day"], _state["prev_fail_at"] = closes, today, 0.0
+                else:
+                    with _lock:
+                        _state["prev_fail_at"] = time.monotonic()
             except Exception:                               # noqa: BLE001
-                pass
+                with _lock:
+                    _state["prev_fail_at"] = time.monotonic()
 
         t = threading.Thread(target=work, daemon=True)
         _state["prev_thread"] = t

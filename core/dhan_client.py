@@ -738,47 +738,27 @@ class DhanClient:
     # ----------------------------------------------------
 
     def place_order(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Submit an order once without automatic POST retries to avoid duplicate live orders."""
         url = f"{self.config.api_base_url.rstrip('/')}/orders"
-        last_error: Exception | None = None
+        try:
+            response = self._session.post(
+                url,
+                json=payload,
+                timeout=(self.config.connect_timeout_seconds, self.config.read_timeout_seconds),
+                verify=self.config.verify_tls,
+            )
+            response.raise_for_status()
 
-        for attempt in range(1, self.config.max_retries + 2):
-            try:
-                response = self._session.post(
-                    url,
-                    json=payload,
-                    timeout=(self.config.connect_timeout_seconds, self.config.read_timeout_seconds),
-                    verify=self.config.verify_tls,
+            body_text = response.text
+            if self._is_blank(body_text):
+                raise _BlankResponseError(
+                    "Order placement returned a blank body despite a 2xx status "
+                    "-- likely throttled or dropped"
                 )
-                response.raise_for_status()
-
-                body_text = response.text
-                if self._is_blank(body_text):
-                    last_error = _BlankResponseError(
-                        "Order placement returned a blank body despite a 2xx status "
-                        "-- likely throttled or dropped"
-                    )
-                    logger.warning(
-                        "Order placement attempt %d/%d got a BLANK 2xx body -- backing off harder",
-                        attempt,
-                        self.config.max_retries + 1,
-                    )
-                    if attempt <= self.config.max_retries:
-                        time.sleep(self._backoff_seconds(attempt, blank_response=True))
-                    continue
-
-                return response.json()
-            except Exception as exc:  # noqa: BLE001 - retried below, re-raised at the end
-                last_error = exc
-                logger.warning(
-                    "Order placement attempt %d/%d failed: %s",
-                    attempt,
-                    self.config.max_retries + 1,
-                    exc,
-                )
-                if attempt <= self.config.max_retries:
-                    time.sleep(self._backoff_seconds(attempt))
-
-        raise DhanClientError(f"Order placement failed: {last_error}")
+            return response.json()
+        except Exception as exc:  # noqa: BLE001 - caller reconciles by correlationId
+            logger.warning("Order placement failed (no retry): %s", exc)
+            raise DhanClientError(f"Order placement failed: {exc}") from exc
 
     # ----------------------------------------------------
     # Health check

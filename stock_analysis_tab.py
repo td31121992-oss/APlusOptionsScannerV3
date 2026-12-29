@@ -63,8 +63,9 @@ def _market_row(symbol: str) -> dict[str, Any]:
     return {}
 
 
-def _latest_candidate(symbol: str) -> dict[str, Any]:
+def _latest_candidate(symbol: str, day: str = "") -> dict[str, Any]:
     symbol = symbol.strip().upper()
+    safe_day = _safe_day(day) if day else ""
     best: dict[str, Any] = {}
     best_mtime = -1.0
     for name in CANDIDATE_FILES:
@@ -75,10 +76,12 @@ def _latest_candidate(symbol: str) -> dict[str, Any]:
             mtime = path.stat().st_mtime
         except OSError:
             mtime = 0.0
+        if safe_day and mtime > 0 and datetime.fromtimestamp(mtime).date().isoformat() != safe_day:
+            continue
         for row in _read_csv(path):
             if str(row.get("symbol") or "").upper() != symbol:
                 continue
-            if not best or mtime >= best_mtime:
+            if not best or mtime > best_mtime + 2.0:
                 best = dict(row)
                 best["_source_file"] = name
                 best_mtime = mtime
@@ -193,6 +196,7 @@ def _load_dhan_intraday_points(day: str, symbol: str) -> list[dict[str, Any]]:
         _CHART_FALLBACK_CACHE[cache_key] = (now, points)
         return points
     except Exception:
+        _CHART_FALLBACK_CACHE[cache_key] = (now, [])
         return []
 
 
@@ -302,11 +306,67 @@ def order_flow_payload(symbol: str, points: list[dict[str, Any]]) -> dict[str, A
     return payload
 
 
+def _latest_nifty_open_pct(day: str) -> float | None:
+    safe_day = _safe_day(day)
+    if not safe_day:
+        return None
+    path = ROOT / "data" / "market_context" / f"{safe_day}.csv"
+    if not path.is_file():
+        return None
+    last_val: float | None = None
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                raw = row.get("nifty_pct_open")
+                if raw not in (None, ""):
+                    try:
+                        val = float(raw)
+                        if math.isfinite(val):
+                            last_val = val
+                    except (TypeError, ValueError):
+                        pass
+    except OSError:
+        return None
+    return last_val
+
+
+def _futures_oi_change_pct(symbol: str, day: str) -> float | None:
+    safe_day = _safe_day(day)
+    path = ROOT / "data" / "cache" / "futures_oi_state.json"
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if safe_day and str(payload.get("day") or "") != safe_day:
+        return None
+    prev = _f((payload.get("prev_oi") or {}).get(symbol))
+    last = _f((payload.get("last_oi") or {}).get(symbol))
+    if prev > 0 and last > 0:
+        return (last - prev) / prev * 100.0
+    return None
+
+
+def _daily_levels(symbol: str) -> tuple[float, float]:
+    path = REPORTS / "daily_indicators.json"
+    if not path.is_file():
+        return 0.0, 0.0
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        row = (payload.get("symbols") or {}).get(symbol) or {}
+        return _f(row.get("pdh")), _f(row.get("pdl"))
+    except (OSError, ValueError, AttributeError):
+        return 0.0, 0.0
+
+
 def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
     symbol = symbol.strip().upper()
     market = _market_row(symbol)
     points = _load_points(day, symbol)
-    candidate = _latest_candidate(symbol)
+    candidate = _latest_candidate(symbol, day) if day else _latest_candidate(symbol)
     technical = _technical(points, market)
     if not technical.get("vwap") and _f(candidate.get("vwap")) > 0:              # no volume in the local minute file: take the scanner's VWAP
         technical["vwap"] = round(_f(candidate.get("vwap")), 2)
@@ -351,6 +411,8 @@ def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
     vwap_gap = _f(candidate.get("vwap_distance_percent"), technical.get("vwap_distance_percent"))
     vwap_ok = (vwap_gap > 0.05) if bullish else (vwap_gap < -0.05) if bearish else False
     day_level = bool(candidate.get("fresh_day_high")) if bullish else bool(candidate.get("fresh_day_low")) if bearish else False
+    pdh, pdl = _daily_levels(symbol)
+    ltp_now = _f(market.get("ltp")) or _f(candidate.get("ltp")) or (points[-1]["ltp"] if points else 0.0)
     prev_level = bool(
         candidate.get("previous_day_high_breakout")
         or candidate.get("previous_day_low_breakdown")
@@ -358,6 +420,8 @@ def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
         or candidate.get("fresh_previous_day_low")
         or candidate.get("pdh_breakout")
         or candidate.get("pdl_breakdown")
+        or (bullish and pdh > 0 and ltp_now > pdh)
+        or (bearish and pdl > 0 and ltp_now < pdl)
     )
     structure_checks = {
         "breakout": breakout,
@@ -367,7 +431,14 @@ def analysis_payload(day: str, symbol: str) -> dict[str, Any]:
     }
     structure_score = sum(1 for value in structure_checks.values() if value)
     relative_strength = _first_number("relative_strength_pct", "vs_nifty_pct", "nifty_relative_pct")
-    futures_oi = _first_number("futures_oi_pct", "fut_oi_pct", "futures_oi_change_pct", "oi_change_pct")
+    if relative_strength is None:
+        stock_open_pct = _first_number("from_open_pct", "move_from_open_percent")
+        nifty_open_pct = _latest_nifty_open_pct(day)
+        if stock_open_pct is not None and nifty_open_pct is not None:
+            relative_strength = stock_open_pct - nifty_open_pct
+    futures_oi = _first_number("futures_oi_pct", "fut_oi_pct", "futures_oi_change_pct", "fut_oi_chg_day_pct", "oi_change_pct")
+    if futures_oi is None:
+        futures_oi = _futures_oi_change_pct(symbol, day)
 
     confirmation = {
         "direction": "BULLISH" if bullish else "BEARISH" if bearish else "NEUTRAL",

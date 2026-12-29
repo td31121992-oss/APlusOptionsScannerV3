@@ -340,6 +340,45 @@ class RailTests(Base):
         self.assertEqual((s["mode"], s["armed"], s["halted"]), ("DRY_RUN", True, ""))
         self.assertIn("PT1", s["recs"])
 
+    def test_reconcile_allows_in_flight_entry_sent(self):
+        self.broker.hold_buy = True
+        self.journal(trade())
+        e = self.engine(reconcile_s=0)
+        e.step()
+        self.assertEqual(e.recs["PT1"].status, "ENTRY_SENT")
+        self.broker.net["555"] = 100
+        e.reconcile()
+        self.assertEqual(e.halted, "")
+
+    def test_kill_switch_when_already_halted_runs_once(self):
+        self.journal(trade())
+        e = self.engine()
+        e.step()
+        e.halt("daily loss cap hit")
+        (self.root / "data" / "control").mkdir(parents=True, exist_ok=True)
+        (self.root / "data" / "control" / "LIVE_KILL").write_text("x", encoding="utf-8")
+        e.step()
+        self.assertTrue(e.halted.startswith("KILL"))
+        self.assertEqual(e.recs["PT1"].status, "CLOSED")
+        sent_count = len(self.broker.sent)
+        e.step()
+        self.assertEqual(len(self.broker.sent), sent_count)
+
+    def test_live_entry_checks_funds_once(self):
+        calls = []
+        orig_funds = self.broker.funds
+
+        def counted_funds():
+            calls.append(1)
+            return orig_funds()
+
+        self.broker.funds = counted_funds
+        self.arm()
+        self.journal(trade())
+        e = self.engine("LIVE")
+        e.step()
+        self.assertEqual(len(calls), 1)
+
 
 class BrokerTests(unittest.TestCase):
     def test_dhan_payload_and_parsing(self):
@@ -406,6 +445,30 @@ class BrokerTests(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+    def test_dhan_client_place_order_does_not_retry(self):
+        from types import SimpleNamespace
+        from core.dhan_client import DhanClient, DhanClientError
+
+        posts = []
+
+        class FakeSession:
+            def post(self, *args, **kwargs):
+                posts.append(1)
+                raise TimeoutError("read timeout")
+
+        c = DhanClient.__new__(DhanClient)
+        c.config = SimpleNamespace(
+            api_base_url="https://api.dhan.co/v2",
+            connect_timeout_seconds=5,
+            read_timeout_seconds=10,
+            verify_tls=True,
+            max_retries=3,
+        )
+        c._session = FakeSession()
+        with self.assertRaises(DhanClientError):
+            c.place_order({"securityId": "555"})
+        self.assertEqual(len(posts), 1)
 
     def test_tick_round(self):
         self.assertEqual(le.tick_round(15.131), 15.15)

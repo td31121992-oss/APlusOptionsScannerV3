@@ -172,6 +172,17 @@ enabled = os.getenv("TELEGRAM_ENABLED", "false").strip().lower() in {
 }
 bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+if enabled and (not bot_token or not chat_id):
+    try:
+        from telegram_notifier import TelegramPaperTradeNotifier
+
+        kr_token, kr_chat = TelegramPaperTradeNotifier(
+            state_dir=PROJECT_ROOT / "data" / "intraday_movement"
+        )._creds()
+        bot_token = bot_token or kr_token
+        chat_id = chat_id or kr_chat
+    except Exception:
+        pass
 
 if not enabled:
     print("WARN: TELEGRAM_ENABLED is false; trade alerts are disabled.")

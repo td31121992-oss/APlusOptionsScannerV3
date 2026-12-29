@@ -51,6 +51,25 @@ class IndexStripTests(unittest.TestCase):
             self.assertFalse(bad["ok"])
             self.assertIn("429", bad["error"])
 
+    def test_ensure_prev_backs_off_after_failed_fetch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = []
+
+            def fail_fetch(root):
+                calls.append(1)
+                return {}
+
+            ix._state.update({"prev": None, "prev_day": "", "prev_thread": None, "prev_fail_at": 0.0})
+            ix._ensure_prev(Path(tmp), "2026-10-14", fetch=fail_fetch)
+            th = ix._state.get("prev_thread")
+            if th is not None:
+                th.join(timeout=2)
+            ix._ensure_prev(Path(tmp), "2026-10-14", fetch=fail_fetch)
+            th2 = ix._state.get("prev_thread")
+            if th2 is not None and th2 is not th:
+                th2.join(timeout=2)
+            self.assertEqual(len(calls), 1)
+
     def test_inject_once_above_header(self):
         page = '<body><div class="header"><div><div class="brandrow">X</div></div></div></body>'
         out = ix.inject(page)

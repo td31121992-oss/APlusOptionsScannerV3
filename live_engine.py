@@ -241,7 +241,11 @@ class LiveEngine:
             return skip(f"order value {limit * rec.qty:.0f} above the cap {self.cfg.max_order_value:.0f}")
         if self.cfg.mode == "LIVE":
             try:
-                avail = float(self.broker.funds().get("availabelBalance", self.broker.funds().get("availableBalance", 0)) or 0)
+                funds = self.broker.funds() or {}
+                raw_avail = funds.get("availabelBalance")
+                if raw_avail is None:
+                    raw_avail = funds.get("availableBalance", 0)
+                avail = float(raw_avail or 0)
             except Exception:                               # noqa: BLE001
                 avail = 0.0
             if avail < limit * rec.qty:
@@ -380,12 +384,18 @@ class LiveEngine:
             self.audit("error", where="positions", error=f"{type(exc).__name__}: {exc}")
             return
         mine: dict[str, int] = {}
+        pending_entry: dict[str, int] = {}
         for r in self.recs.values():
             if r.status in ("OPEN", "EXIT_SENT"):
                 mine[r.security_id] = mine.get(r.security_id, 0) + r.qty
+            elif r.status == "ENTRY_SENT":
+                pending_entry[r.security_id] = pending_entry.get(r.security_id, 0) + r.qty
         for sid in set(held) | set(mine):
-            if held.get(sid, 0) != mine.get(sid, 0):
-                self.halt(f"position mismatch on {sid}: broker {held.get(sid, 0)}, engine {mine.get(sid, 0)}")
+            held_qty = held.get(sid, 0)
+            mine_qty = mine.get(sid, 0)
+            pending_qty = pending_entry.get(sid, 0)
+            if held_qty < mine_qty or held_qty > mine_qty + pending_qty:
+                self.halt(f"position mismatch on {sid}: broker {held_qty}, engine {mine_qty}")
 
     # ---- main step -----------------------------------------------------------------------------------------------------------------------------------------------------------
     def flatten_all(self, why: str) -> None:
@@ -398,7 +408,12 @@ class LiveEngine:
             return
         now_t = self.now().time()
         if self.killed() and not self.halted.startswith("KILL"):
-            self.halt("KILL switch file present")
+            if not self.halted:
+                self.halt("KILL switch file present")
+            else:
+                self.halted = f"KILL; {self.halted}"
+                self.say("HALTED: KILL switch file present")
+                self._save()
             self.flatten_all("kill switch")
         trades = {str(t.get("paper_trade_id")): t for t in self._journal() if str(t.get("entry_time") or "").startswith(self.day)}
         for pid, t in trades.items():
