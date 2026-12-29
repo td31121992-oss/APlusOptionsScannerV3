@@ -153,6 +153,8 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Nifty-open: no call while Nifty is 0.2% or more under its open (in-sample 114 trades -Rs 135k)": ("-", lambda t: None if _f(t.get("rule_nifty_pct_open")) is None else str(t.get("direction")) == "BULLISH" and _f(t["rule_nifty_pct_open"]) <= -0.2),
     # registered 29 Dec 2026, counted from 30 Dec (see stall_shadow.py)
     "No put after the stock already fell 0.4% or more in 15 minutes (forward test from 30 Dec)  [derived]": ("-", lambda t: _truthy(t.get("dx_e_putfall_block"))),
+    # registered 29 Dec 2026: "stocks hardly move after 2 pm". Entries after 14:00 to 28 Dec lost less per trade than earlier ones, so it is only recorded. Counts from 30 Dec.
+    "Entered at 14:00 or later (forward test from 30 Dec)": ("-", lambda t: None if len(str(t.get("entry_time") or "")) < 16 or str(t["entry_time"])[:10] < "2026-12-30" else str(t["entry_time"])[11:16] >= "14:00"),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
 }
