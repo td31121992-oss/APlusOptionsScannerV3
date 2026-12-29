@@ -227,7 +227,7 @@ SHADOW_EXIT_VARIANTS: dict[str, tuple[str, str]] = {          # name -> (live sh
 QUALITY_EXIT_VARIANTS: dict[str, tuple[str, str, float]] = {      # name -> (shadow exit rule, first day counted, minimum q_score): the same exit, only on entries scored well (G32 / V12, registered 3 Dec 2026)
     "dx_x_secfade_q4": ("secfade", "2026-12-04", 4.0),
 }
-FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS) + tuple(QUALITY_EXIT_VARIANTS) + ("dx_x_mktsw20", "dx_e_trig3", "dx_x_lockhalf", "dx_x_vwap", "dx_x_stall60")
+FORWARD_VARIANTS = tuple(EXIT_VARIANTS) + ("dx_e_wait5", "dx_e_wait2_put") + tuple(SHADOW_EXIT_VARIANTS) + tuple(QUALITY_EXIT_VARIANTS) + ("dx_x_mktsw20", "dx_e_trig3", "dx_x_lockhalf", "dx_x_vwap", "dx_x_stall60", "dx_x_reversal20", "dx_x_oppob")
 WAIT2_PUT_SINCE = "2026-11-20"                       # first full session in which the journal records opt2 (V10)
 
 
@@ -335,6 +335,10 @@ def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     out.update(vwap_shadow.tags(trade, ticks, root))
     import stall_shadow
     out.update(stall_shadow.tags(trade, ticks))
+    import reversal_shadow
+    out.update(reversal_shadow.tags(trade, ticks, root))
+    import ob_exit_shadow
+    out.update(ob_exit_shadow.tags(trade, ticks, root))
     return out
 
 

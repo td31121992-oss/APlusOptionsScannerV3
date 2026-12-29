@@ -155,6 +155,9 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "No put after the stock already fell 0.4% or more in 15 minutes (forward test from 30 Dec)  [derived]": ("-", lambda t: _truthy(t.get("dx_e_putfall_block"))),
     # registered 29 Dec 2026: "stocks hardly move after 2 pm". Entries after 14:00 to 28 Dec lost less per trade than earlier ones, so it is only recorded. Counts from 30 Dec.
     "Entered at 14:00 or later (forward test from 30 Dec)": ("-", lambda t: None if len(str(t.get("entry_time") or "")) < 16 or str(t["entry_time"])[:10] < "2026-12-30" else str(t["entry_time"])[11:16] >= "14:00"),
+    # registered 29 Dec 2026 from the INDIANB / CANBK trades: with the market's side AND in a top / bottom two sector at 09:45. In-sample to 29 Dec 162 trades +Rs 1.16 lakh, but
+    # its top 10 trades made more than that and December was -Rs 91 a trade. True = would be blocked. Counts from 30 Dec.
+    "Only the market's side AND a 09:45 top / bottom two sector (INDIANB / CANBK profile, forward test from 30 Dec)  [derived]": ("-", lambda t: None if str(t.get("entry_time") or "")[:10] < "2026-12-30" or _truthy(t.get("rgs_regime_block")) is None or _truthy(t.get("dx_s945_block")) is None else bool(_truthy(t["rgs_regime_block"]) or _truthy(t["dx_s945_block"]))),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
 }
