@@ -87,6 +87,17 @@ def add_canary(trades: list[dict[str, Any]]) -> None:
 
 
 # --- the rules: each returns True (would block), False (would allow) or None (no data on this trade) -------------------------------------------------------------------------------
+def _block_wall_spread(t: Mapping[str, Any]) -> bool | None:
+    """True = not all three hold (would be blocked); None = before 30 Dec, or one of the three is unknown."""
+    if str(t.get("entry_time") or "")[:10] < "2026-12-30":
+        return None
+    confirmed, wide = _truthy(t.get("dx_ob_confirm")), _truthy(t.get("dx_spread_wide"))
+    wall = __import__("gex_levels").into_wall(t)
+    if confirmed is None or wide is None or wall is None:
+        return None
+    return bool(not confirmed or wide or wall)
+
+
 GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Canary (no pile-on onto a side that is not working)": ("APLUS_CANARY_MODE", lambda t: None if t.get("_cn_ok") is None else not t["_cn_ok"]),
     "GEX wall (entry within 0.5% of the opposing option-OI wall: a call just under the call wall, a put just over the put wall)": ("-", lambda t: __import__("gex_levels").into_wall(t)),
@@ -158,6 +169,9 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     # registered 29 Dec 2026 from the INDIANB / CANBK trades: with the market's side AND in a top / bottom two sector at 09:45. In-sample to 29 Dec 162 trades +Rs 1.16 lakh, but
     # its top 10 trades made more than that and December was -Rs 91 a trade. True = would be blocked. Counts from 30 Dec.
     "Only the market's side AND a 09:45 top / bottom two sector (INDIANB / CANBK profile, forward test from 30 Dec)  [derived]": ("-", lambda t: None if str(t.get("entry_time") or "")[:10] < "2026-12-30" or _truthy(t.get("rgs_regime_block")) is None or _truthy(t.get("dx_s945_block")) is None else bool(_truthy(t["rgs_regime_block"]) or _truthy(t["dx_s945_block"]))),
+    # registered 29 Dec 2026: the one pick of 750 filter combinations with a confirming block. In-sample to 29 Dec 131 trades +Rs 1.37 lakh (+Rs 71,000 without its 2 best days);
+    # chosen after seeing the results, about two months of history. True = would be blocked. Counts from 30 Dec.
+    "Only with a confirming order block, no GEX wall and spread 1% or less (forward test from 30 Dec)  [derived]": ("-", lambda t: _block_wall_spread(t)),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
     "Directional open FVG + candle-pattern confirmation  [derived]": ("-", lambda t: None if _truthy(t.get("dx_fvg_candle_confirm")) is None else not _truthy(t.get("dx_fvg_candle_confirm"))),

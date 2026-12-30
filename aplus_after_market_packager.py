@@ -158,7 +158,7 @@ def write_daily_winner_memory(day):
         lines += [
             f"## {w['symbol']} — {w['direction']}",
             f"- Entry ₹{w['entry_price']:.2f} → Exit ₹{w['exit_price']:.2f}; "
-            f"P&L ₹{w['net_pnl']:,.2f}; Return {w['return_percent']:+.2f}%; Holding {mins:.0f}m.",
+            f"P&L ₹{w['net_pnl']:,.2f}; Return {w['return_percent']:+.2f}%; Holding {f'{int(mins // 60)}h {int(mins % 60)}m' if mins >= 60 else f'{mins:.0f}m'}.",
             f"- Activation: `{w['stage']}` / `{w['setup_family']}` / `{w['selection_tier']}`; "
             f"pivot `{w['pivot_state']}`.",
             f"- Quality {w['trade_quality_score']:.2f}; movement {w['movement_capture_score']:.2f}; "

@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import derived_tags
 import ob_exit_shadow as ob
@@ -30,6 +31,14 @@ class ObExitShadowTests(unittest.TestCase):
     def test_not_counted_before_30_december(self):
         self.assertIsNone(ob.tags({**PUT, "entry_time": "2026-12-29T10:00:00"}, [(36000, 1, 1)])["dx_x_oppob"])
         self.assertIn("dx_x_oppob", derived_tags.FORWARD_VARIANTS)
+
+    def test_entry_confirmation_uses_only_candles_completed_before_entry(self):
+        with patch.object(ob, "day_candles", lambda day, root=None: {"ABC": BREAK}), patch.object(ob, "previous_day", lambda day, root=None: None):
+            call = {"symbol": "ABC", "option_type": "CE", "entry_time": "2026-12-30T11:00:00"}
+            self.assertTrue(ob.entry_confirmed(call))
+            self.assertFalse(ob.entry_confirmed({**call, "entry_time": "2026-12-30T10:50:00"}))   # the break candle is still forming
+            self.assertFalse(ob.entry_confirmed({**call, "option_type": "PE"}))
+            self.assertIsNone(ob.entry_confirmed({**call, "entry_time": "2026-12-29T11:00:00"}))
 
 
 if __name__ == "__main__":

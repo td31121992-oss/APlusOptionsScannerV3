@@ -132,7 +132,7 @@ class TelegramPaperTradeNotifier:
     def _exit(cls,t:Mapping[str,Any]):
         result=str(t.get("result") or "CLOSED").upper()
         icon="✅" if result=="WIN" else ("🔴" if result=="LOSS" else "⚪")
-        sec=max(0,int(cls._num(t.get("holding_seconds")))); m,s=divmod(sec,60)
+        sec=max(0,int(cls._num(t.get("holding_seconds")))); m,s=divmod(sec,60); h,m=divmod(m,60); held=f"{h}h {m}m {s}s" if h else f"{m}m {s}s"
         entry=cls._num(t.get("entry_price"))
         quantity=max(0,int(cls._num(t.get("quantity"))))
         capital=cls._num(t.get("capital_deployed"))
@@ -151,4 +151,4 @@ class TelegramPaperTradeNotifier:
           f"Return: {cls._num(t.get('return_percent')):+.2f}%",
           f"MFE: {cls._money(mfe)} ({mfe_pct}) | MAE: {cls._money(mae)} ({mae_pct})",
           f"Capital used (entry premium): {cls._money(capital)}",
-          f"Holding: {m}m {s}s",f"Trade ID: {t.get('paper_trade_id','-')}"])
+          f"Holding: {held}",f"Trade ID: {t.get('paper_trade_id','-')}"])

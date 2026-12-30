@@ -65,6 +65,21 @@ def opposite_block_end(entry_hm: str, call: bool, today: Sequence[SimpleNamespac
     return None
 
 
+def entry_confirmed(trade: Mapping[str, Any], root: Path = ROOT, since: str = SINCE) -> bool | None:
+    """dx_ob_confirm: True when an order block in the trade's direction (bullish for a call, bearish for a put) stood at entry, judged on 5-minute candles of the
+    previous day and today completed before the entry. None before `since` or without footprint data. Replay to 29 Dec: confirmed trades -Rs 315 each, others -Rs 670."""
+    stamp = str(trade.get("entry_time") or "")
+    day, symbol = stamp[:10], str(trade.get("symbol") or "")
+    today = day_candles(day, root).get(symbol) if day >= since and len(stamp) >= 16 else None
+    if not today:
+        return None
+    previous = previous_day(day, root)
+    before = day_candles(previous, root).get(symbol, []) if previous else []
+    done = before + [c for c in today if _second(c.hm) + 300 <= _second(stamp[11:16])]
+    call = str(trade.get("option_type") or "").upper().startswith("C")
+    return order_block.order_block_state(done, "BULLISH" if call else "BEARISH")["state"] != "NONE"
+
+
 def tags(trade: Mapping[str, Any], ticks: Sequence[tuple[float, float, float]] | None, root: Path = ROOT, since: str = SINCE) -> dict[str, Any]:
     stamp = str(trade.get("entry_time") or "")
     day, symbol = stamp[:10], str(trade.get("symbol") or "")

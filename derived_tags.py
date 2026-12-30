@@ -343,6 +343,7 @@ def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     out.update(reversal_shadow.tags(trade, ticks, root))
     import ob_exit_shadow
     out.update(ob_exit_shadow.tags(trade, ticks, root))
+    out["dx_ob_confirm"] = ob_exit_shadow.entry_confirmed(trade, root)
     import fvg_candle_shadow
     out.update(fvg_candle_shadow.tags(trade, root))
     return out
