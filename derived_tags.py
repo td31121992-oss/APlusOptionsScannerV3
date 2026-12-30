@@ -346,6 +346,8 @@ def tags_for(trade: Mapping[str, Any], root: Path = ROOT) -> dict[str, Any]:
     out["dx_ob_confirm"] = ob_exit_shadow.entry_confirmed(trade, root)
     import market_rule_shadow
     out.update(market_rule_shadow.tags(trade, root))
+    import supertrend_shadow
+    out.update(supertrend_shadow.tags(trade, root))
     import fvg_candle_shadow
     out.update(fvg_candle_shadow.tags(trade, root))
     return out

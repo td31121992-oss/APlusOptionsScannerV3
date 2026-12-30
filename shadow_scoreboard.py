@@ -98,6 +98,17 @@ def _block_wall_spread(t: Mapping[str, Any]) -> bool | None:
     return bool(not confirmed or wide or wall)
 
 
+def _wall_spread_quality(t: Mapping[str, Any]) -> bool | None:
+    """True = not all three hold (would be blocked); None = before 31 Dec, or one of the three is unknown."""
+    if str(t.get("entry_time") or "")[:10] < "2026-12-31":
+        return None
+    wide, score = _truthy(t.get("gs_spread_wide")), _f(t.get("q_score"))
+    wall = __import__("gex_levels").into_wall(t)
+    if wide is None or score is None or wall is None:
+        return None
+    return bool(wall or wide or score < 4)
+
+
 GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     "Canary (no pile-on onto a side that is not working)": ("APLUS_CANARY_MODE", lambda t: None if t.get("_cn_ok") is None else not t["_cn_ok"]),
     "GEX wall (entry within 0.5% of the opposing option-OI wall: a call just under the call wall, a put just over the put wall)": ("-", lambda t: __import__("gex_levels").into_wall(t)),
@@ -175,6 +186,11 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     # registered 30 Dec 2026 after a -Rs 95,425 day (market_rule_shadow.py). In-sample to 29 Dec: 490 of 1,174 trades kept, -Rs 1.26 lakh against -Rs 5.48 lakh, still a loss.
     # True = would be blocked. Counts from 31 Dec.
     "Market rule: only with the typical stock on the trade's side and still moving that way (forward test from 31 Dec)  [derived]": ("-", lambda t: None if str(t.get("entry_time") or "")[:10] < "2026-12-31" or _truthy(t.get("dx_market_rule")) is None else not _truthy(t["dx_market_rule"])),
+    # registered 30 Dec 2026 from the LTF charts (supertrend_shadow.py). In-sample to 29 Dec: 108 trades against it -Rs 1.38 lakh. True = would be blocked. Counts from 31 Dec.
+    "SuperTrend: not against the stock's 5-minute SuperTrend (10, 3) at entry (forward test from 31 Dec)  [derived]": ("-", lambda t: None if str(t.get("entry_time") or "")[:10] < "2026-12-31" else _truthy(t.get("dx_st_against"))),
+    # registered 30 Dec 2026 from a search of about 42,000 combinations. In-sample to 30 Dec: 130 trades +Rs 1.15 lakh (+Rs 39,000 without its 2 best days), made money in both
+    # halves; picked after seeing both, so expect less. True = would be blocked. Counts from 31 Dec.
+    "Only with no GEX wall, spread 1% or less and quality score 4 or more (forward test from 31 Dec)  [derived]": ("-", lambda t: _wall_spread_quality(t)),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
     "Directional open FVG + candle-pattern confirmation  [derived]": ("-", lambda t: None if _truthy(t.get("dx_fvg_candle_confirm")) is None else not _truthy(t.get("dx_fvg_candle_confirm"))),
