@@ -312,6 +312,45 @@ def regime_put_rows(root: Path = ROOT, trades: Sequence[dict[str, Any]] | None =
     return [[d, REGIME_PUT_KEY, len(v), 0.0, round(sum(v), 2)] for d, v in sorted(by.items())]
 
 
+VWAP150_KEY = "dx_x_lvwap150"                             # forward variant: the late-VWAP-extension limit at 1.5 % instead of 0.87 %, calls and puts (registered 30 Dec 2026)
+VWAP150_SINCE, VWAP150_LIMIT = "2026-12-31", 1.5
+
+
+def vwap150_rows(root: Path = ROOT, since: str = VWAP150_SINCE) -> list[list[Any]]:
+    """Signals held by the late-VWAP rule that a 1.5 % limit would have let past the A+ gate (stock-days that did not pass anyway), each followed on its option with the live ladder.
+    Every such signal goes to data/gate_whatif/lvwap150_trades.csv (net blank when its option could not be priced); returns exit_variants.csv rows. Shadow only: nothing here trades.
+    In-sample to 30 Dec: 460 signals, 206 priced, +Rs 1,68,586 (+Rs 78,166 without its 2 best days); the limit was picked from seven tried."""
+    import late_runner
+
+    signals: list[dict[str, Any]] = []
+    for d in (x for x in days(root) if x >= since):
+        rows = load(d, root)
+        passed = {(r["symbol"], r["direction"]) for r in rows if recorded(r) == "PASSED"}
+        first: dict[tuple[str, str], dict[str, str]] = {}
+        for r in rows:
+            if recorded(r) == "LATE_VWAP_EXTENSION" and (r["symbol"], r["direction"]) not in passed and evaluate(r, p={"latev": VWAP150_LIMIT}) == "PASSED":
+                first.setdefault((r["symbol"], r["direction"]), r)
+        if not first:
+            continue
+        chain = late_runner._chain(root, d, {k[0] for k in first})
+        for (sym, direction), r in first.items():
+            res = outcome(chain.get(sym, []), direction, r["time"][11:16])
+            signals.append({"day": d, "symbol": sym, "direction": direction, "time": r["time"][11:16], "vwap_dist_pct": r.get("vwap_dist_pct"), **res})
+    folder = root / "data" / "gate_whatif"
+    folder.mkdir(parents=True, exist_ok=True)
+    cols = ["day", "symbol", "direction", "time", "vwap_dist_pct", "entry", "exit", "why", "gross_pct", "peak_pct", "net_rs"]
+    with (folder / "lvwap150_trades.csv").open("w", encoding="utf-8", newline="") as h:
+        w = csv.writer(h)
+        w.writerow(cols)
+        for r in sorted(signals, key=lambda r: (r["day"], r["time"])):
+            w.writerow([round(r[c], 2) if isinstance(r.get(c), float) else r.get(c) for c in cols])
+    by: dict[str, list[float]] = defaultdict(list)
+    for r in signals:
+        if r.get("net_rs") is not None:
+            by[r["day"]].append(float(r["net_rs"]))
+    return [[d, VWAP150_KEY, len(v), 0.0, round(sum(v), 2)] for d, v in sorted(by.items())]
+
+
 VARIANTS = (("late_10m_off", frozenset({"LATE_10M_OVERHEAT"})), ("late_10m_and_vwap_off", frozenset({"LATE_10M_OVERHEAT", "LATE_VWAP_EXTENSION"})))
 
 # The quality release found on 21 - 26 Oct (stable leave-one-day-out, still only 4 days): the late rules relaxed (10-minute move 1.8 %, VWAP distance 2.2 %, session / close extension off) but only for

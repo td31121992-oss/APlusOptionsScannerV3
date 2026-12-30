@@ -172,6 +172,9 @@ GATES: dict[str, tuple[str, Callable[[Mapping[str, Any]], bool | None]]] = {
     # registered 29 Dec 2026: the one pick of 750 filter combinations with a confirming block. In-sample to 29 Dec 131 trades +Rs 1.37 lakh (+Rs 71,000 without its 2 best days);
     # chosen after seeing the results, about two months of history. True = would be blocked. Counts from 30 Dec.
     "Only with a confirming order block, no GEX wall and spread 1% or less (forward test from 30 Dec)  [derived]": ("-", lambda t: _block_wall_spread(t)),
+    # registered 30 Dec 2026 after a -Rs 95,425 day (market_rule_shadow.py). In-sample to 29 Dec: 490 of 1,174 trades kept, -Rs 1.26 lakh against -Rs 5.48 lakh, still a loss.
+    # True = would be blocked. Counts from 31 Dec.
+    "Market rule: only with the typical stock on the trade's side and still moving that way (forward test from 31 Dec)  [derived]": ("-", lambda t: None if str(t.get("entry_time") or "")[:10] < "2026-12-31" or _truthy(t.get("dx_market_rule")) is None else not _truthy(t["dx_market_rule"])),
     "AI trading agent (shadow, sees only facts known at entry) says SKIP  [derived]": ("-", lambda t: _truthy(t.get("dx_ai_skip"))),
     "Fewer-better combo (any of: spread over 1%, clean score under 96, 6th+ entry of the day)": ("-", lambda t: None if _truthy(t.get("gs_q_pass")) is None else not _truthy(t.get("gs_q_pass"))),
     "Directional open FVG + candle-pattern confirmation  [derived]": ("-", lambda t: None if _truthy(t.get("dx_fvg_candle_confirm")) is None else not _truthy(t.get("dx_fvg_candle_confirm"))),
