@@ -264,18 +264,19 @@ def _regime_at(day: str, hhmm: str, root: Path) -> str:
         return ""
 
 
-def regime_put_trades(root: Path = ROOT, only_days: Sequence[str] | None = None, taken: set[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
+def regime_put_trades(root: Path = ROOT, only_days: Sequence[str] | None = None, taken: set[tuple[str, str]] | None = None, direction: str = "BEARISH") -> list[dict[str, Any]]:
     """First PASSED_ALL_GATES bearish snapshot per stock-day recorded while the regime was BULL (the regime filter's drop rule), not traded as a put that day,
     followed on its nearest-the-money put with the live ladder. Shadow only: nothing here trades. `taken` = {(day, symbol)} of puts really taken (tests may pass it)."""
     import late_runner
 
+    side, against = ("PE", "BULL") if direction == "BEARISH" else ("CE", "BEAR")
     if taken is None:
         taken = set()
         try:
             import agent_run
 
             for t in agent_run.load_trades(root):
-                if str(t.get("option_type")) == "PE":
+                if str(t.get("option_type")) == side:
                     taken.add((str(t.get("entry_time"))[:10], str(t.get("symbol"))))
         except Exception:                              # noqa: BLE001
             pass
@@ -283,15 +284,15 @@ def regime_put_trades(root: Path = ROOT, only_days: Sequence[str] | None = None,
     for d in only_days or days(root):
         first: dict[str, dict[str, str]] = {}
         for r in load(d, root):
-            if r.get("direction") == "BEARISH" and recorded(r) == "PASSED" and (d, r["symbol"]) not in taken and r["symbol"] not in first                     and _regime_at(d, r["time"][11:16], root) == "BULL":
+            if r.get("direction") == direction and recorded(r) == "PASSED" and (d, r["symbol"]) not in taken and r["symbol"] not in first                     and _regime_at(d, r["time"][11:16], root) == against:
                 first[r["symbol"]] = r
         if not first:
             continue
         chain = late_runner._chain(root, d, set(first))
         for sym, r in first.items():
-            res = outcome(chain.get(sym, []), "BEARISH", r["time"][11:16])
+            res = outcome(chain.get(sym, []), direction, r["time"][11:16])
             if res.get("net_rs") is not None:
-                out.append({"day": d, "symbol": sym, "direction": "BEARISH", "time": r["time"][11:16], **res})
+                out.append({"day": d, "symbol": sym, "direction": direction, "time": r["time"][11:16], **res})
     return out
 
 
@@ -349,6 +350,29 @@ def vwap150_rows(root: Path = ROOT, since: str = VWAP150_SINCE) -> list[list[Any
         if r.get("net_rs") is not None:
             by[r["day"]].append(float(r["net_rs"]))
     return [[d, VWAP150_KEY, len(v), 0.0, round(sum(v), 2)] for d, v in sorted(by.items())]
+
+
+REGIME_CALL_KEY = "dx_x_regime_call"                         # forward variant: the mirror of regime_put for calls dropped while Nifty was BEAR (registered 30 Dec 2026)
+REGIME_CALL_SINCE = "2026-12-31"
+
+
+def regime_call_rows(root: Path = ROOT, since: str = REGIME_CALL_SINCE, trades: Sequence[dict[str, Any]] | None = None) -> list[list[Any]]:
+    """Calls the market-regime filter dropped, each followed on its option with the live ladder: data/gate_whatif/regime_call_trades.csv and exit_variants.csv rows.
+    Shadow only. In-sample to 30 Dec: 230 signals, only 60 priced, 25 % winners, -Rs 30,693."""
+    if trades is None:
+        trades = regime_put_trades(root, only_days=[d for d in days(root) if d >= since], direction="BULLISH")
+    folder = root / "data" / "gate_whatif"
+    folder.mkdir(parents=True, exist_ok=True)
+    cols = ["day", "symbol", "direction", "time", "entry", "exit", "why", "gross_pct", "peak_pct", "net_rs"]
+    with (folder / "regime_call_trades.csv").open("w", encoding="utf-8", newline="") as h:
+        w = csv.writer(h)
+        w.writerow(cols)
+        for r in sorted(trades, key=lambda r: (r["day"], r["time"])):
+            w.writerow([round(r[c], 2) if isinstance(r.get(c), float) else r.get(c) for c in cols])
+    by: dict[str, list[float]] = defaultdict(list)
+    for r in trades:
+        by[r["day"]].append(float(r["net_rs"]))
+    return [[d, REGIME_CALL_KEY, len(v), 0.0, round(sum(v), 2)] for d, v in sorted(by.items())]
 
 
 VARIANTS = (("late_10m_off", frozenset({"LATE_10M_OVERHEAT"})), ("late_10m_and_vwap_off", frozenset({"LATE_10M_OVERHEAT", "LATE_VWAP_EXTENSION"})))

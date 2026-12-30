@@ -303,7 +303,8 @@ function render(){var cs=S.data[S.tf];if(!cs||!cs.length)return;clearAll();var g
  S.main=LightweightCharts.createChart(document.getElementById("main"),chartOpts(470));
  S.candle=S.main.addCandlestickSeries({upColor:"#2ecc71",downColor:"#ff6363",borderUpColor:"#2ecc71",borderDownColor:"#ff6363",wickUpColor:"#2ecc71",wickDownColor:"#ff6363"});
  S.candle.setData(cs.map(function(x){return {time:x.t,open:x.o,high:x.h,low:x.l,close:x.c}}));
- var jobs=S.inds.map(function(ind){var tf=ind.tf==="chart"?S.tf:ind.tf;if(ind.type==="Delta"||ind.type==="CVD")return Promise.resolve({ind:ind,res:null,tf:S.tf});return getTF(tf).then(function(h){var res=calc(ind,h);if(tf!==S.tf)res=remap(res,h,cs);return {ind:ind,res:res,tf:tf}})});
+ var simple=typeof SM!=="undefined"&&SM.simple,inds=simple?[{type:"VWAP",p:[],tf:"chart",col:"#c084fc",show:true}]:S.inds;
+ var jobs=inds.map(function(ind){var tf=ind.tf==="chart"?S.tf:ind.tf;if(ind.type==="Delta"||ind.type==="CVD")return Promise.resolve({ind:ind,res:null,tf:S.tf});return getTF(tf).then(function(h){var res=calc(ind,h);if(tf!==S.tf)res=remap(res,h,cs);return {ind:ind,res:res,tf:tf}})});
  var legend=[];
  Promise.all(jobs).then(function(list){if(gen!==S.gen)return;list.forEach(function(j){var ind=j.ind;if(!ind.show)return;var r=j.res,tag=ind.type+"("+ind.p.map(function(p){return p.v}).join(",")+")"+(ind.tf==="chart"?"":" "+ind.tf);
   if(ind.type==="Delta"){addDelta(ind,cs,tag);return}
@@ -317,7 +318,8 @@ function render(){var cs=S.data[S.tf];if(!cs||!cs.length)return;clearAll();var g
   else if(ind.type==="Volume"){var ch3=newPane("Volume"),s3=ch3.addHistogramSeries({priceLineVisible:false});s3.setData(cs.map(function(x){return {time:x.t,value:x.v,color:x.c>=x.o?"#2ecc7199":"#ff636399"}}))}
   else if(ind.type==="MACD"){var ch4=newPane(tag),hs=ch4.addHistogramSeries({priceLineVisible:false}),ml=ch4.addLineSeries({color:"#4c8dff",lineWidth:2,priceLineVisible:false}),sl=ch4.addLineSeries({color:"#f5b942",lineWidth:1,priceLineVisible:false});
    hs.setData(cs.map(function(x,i){return r.hist[i]==null?{time:x.t}:{time:x.t,value:r.hist[i],color:r.hist[i]>=0?"#2ecc7199":"#ff636399"}}));ml.setData(toLine(cs,r.macd,"#4c8dff").data);sl.setData(toLine(cs,r.sig,"#f5b942").data)}});
-  document.getElementById("legend").innerHTML=legend.join(" &nbsp; ");sync();var n=cs.length;S.main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-(S.tf==="1d"?160:200)),to:n+4})}).catch(function(e){document.getElementById("meta").textContent=String(e.message||e)})}
+  document.getElementById("legend").innerHTML=legend.join(" &nbsp; ");sync();var n=cs.length;var from=Math.max(0,n-(S.tf==="1d"?160:200));if(simple&&S.tf!=="1d"){from=n-1;while(from>0&&cs[from-1].day===cs[n-1].day)from--;from-=1}
+  S.main.timeScale().setVisibleLogicalRange({from:from,to:n+4})}).catch(function(e){document.getElementById("meta").textContent=String(e.message||e)})}
 function addDelta(ind,cs,tag){var d=S.delta;if(!d||!d.bars.length){var ch0=newPane("Delta - no tick data for this stock yet");return}
  var dur=DUR[S.tf],bk={};d.bars.forEach(function(b){var t=b.t-(b.t%dur);bk[t]=(bk[t]||0)+b.delta});
  var ch=newPane("Delta (buying - selling) "+S.tf),s=ch.addHistogramSeries({priceLineVisible:false});

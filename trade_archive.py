@@ -252,6 +252,7 @@ def run(day: str | None = None, root: Path = ROOT, backfill: bool = False) -> in
 
                 xrows += gate_whatif.put_release_rows(root)
                 xrows += gate_whatif.regime_put_rows(root)         # same idea for bearish candidates the market-regime filter dropped
+                xrows += gate_whatif.regime_call_rows(root)        # and for calls the market-regime filter dropped, from 31 Dec
                 xrows += gate_whatif.vwap150_rows(root)            # and for signals a 1.5 % VWAP limit would have let through, from 31 Dec
             except Exception as exc:                       # noqa: BLE001 - a research extra must never block the archive
                 print(f"put-release shadow skipped: {type(exc).__name__}: {exc}")
